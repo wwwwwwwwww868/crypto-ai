@@ -1,0 +1,9 @@
+# runtime state, not source
+.t9.db
+.t9.db-journal
+.t9.db-wal
+.t9.db-shm
+field/
+__pycache__/
+*.pyc
+spaces/
