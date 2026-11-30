@@ -142,12 +142,12 @@ def main():
             if step % 10 == 0:
                 print(f"  step {step}/{total}  loss {losses[-1]:.3f}  {time.time() - t0:.0f}s")
         print(f"epoch {epoch + 1}: mean loss {sum(losses) / len(losses):.3f}")
-
-    OUT.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(OUT)
-    tok.save_pretrained(OUT)
-    (OUT / "base_model.txt").write_text(args.model)
-    print(f"saved adapter to {OUT}  ({time.time() - t0:.0f}s total)")
+        # Save every epoch, so an interrupted run still leaves a usable model.
+        OUT.mkdir(parents=True, exist_ok=True)
+        model.save_pretrained(OUT)
+        tok.save_pretrained(OUT)
+        (OUT / "base_model.txt").write_text(args.model)
+        print(f"  saved adapter to {OUT}  ({time.time() - t0:.0f}s)")
 
 
 if __name__ == "__main__":
