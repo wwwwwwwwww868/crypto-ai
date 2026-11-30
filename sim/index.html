@@ -1,0 +1,364 @@
+<title>Rewind Trading Sim</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a trading terminal, calm and precise
+   IDEA a broker's chart where the future is fogged until you commit
+   PICTURE the large price chart with a "you are here" line and a fogged unknown zone
+   COLOUR deep graphite ground, green up, red down, yellow marks the decision point
+   TYPE Manrope 800 display + Manrope text, mono for prices
+   LAYOUT laptop: chart left 2/3, prediction ticket right; phone: title, chart, ticket, log */
+:root{color-scheme:dark;--bg:#0a0e13;--panel:#11171f;--panel2:#161e28;--line:#232d3a;--ink:#e9eef4;--mute:#8a97a8;--up:#1fd68f;--down:#ff4d61;--mark:#ffd84a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-block:24px 48px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}
+h1{font-size:clamp(30px,4vw,44px);font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+.sub{color:var(--mute);margin:6px 0 0;font-size:15px}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px}
+.kpi b{display:block;font:500 18px 'JetBrains Mono',monospace;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px}
+.seg button{border:0;background:none;color:var(--mute);font:600 14px Manrope,sans-serif;padding:9px 16px;border-radius:999px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:7px 12px;cursor:pointer;font:600 14px Manrope,sans-serif;min-height:40px}
+.chip[aria-pressed=true]{border-color:var(--mark);box-shadow:inset 0 0 0 1px var(--mark)}
+.chip small{color:var(--mute);font-weight:500;margin-left:4px}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.chead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+.name{font-size:15px;color:var(--mute)}
+.price{font:500 clamp(26px,3.4vw,36px) 'JetBrains Mono',monospace;letter-spacing:-.02em;white-space:nowrap}
+.chg{font:500 15px 'JetBrains Mono',monospace;margin-left:8px;white-space:nowrap}
+.fig{position:relative;height:clamp(300px,44vw,440px);margin-top:8px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12px 'JetBrains Mono',monospace;fill:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:8px;margin-top:10px}
+.stat{background:var(--panel2);border-radius:10px;padding:8px 10px}
+.stat span{font-size:13px;color:var(--mute);display:block}
+.stat b{font:500 15px 'JetBrains Mono',monospace;white-space:nowrap}
+.ticket h2{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
+.ticket p{margin:0 0 14px;color:var(--mute);font-size:14px}
+.dir{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.dir button{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:12px;padding:14px 8px;font:800 17px Manrope,sans-serif;cursor:pointer;min-height:56px}
+.dir .u[aria-pressed=true]{background:var(--up);border-color:var(--up);color:#04140c}
+.dir .d[aria-pressed=true]{background:var(--down);border-color:var(--down);color:#1a0306}
+.dir button:disabled,.go:disabled{opacity:.45;cursor:not-allowed}
+label{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin:10px 0 6px}
+label b{color:var(--ink);font:500 14px 'JetBrains Mono',monospace}
+input[type=range]{width:100%;accent-color:var(--mark);height:28px}
+.go{width:100%;margin-top:16px;border:0;border-radius:12px;background:var(--mark);color:#1b1600;font:800 17px Manrope,sans-serif;padding:15px;cursor:pointer;min-height:54px}
+.go:hover:not(:disabled){filter:brightness(1.08)}
+.est{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:10px}
+.result{margin-top:16px;border-radius:12px;padding:14px;border:1px solid var(--line);background:var(--panel2)}
+.result .big{font:500 30px 'JetBrains Mono',monospace;letter-spacing:-.02em}
+.result .v{font-weight:800;font-size:17px}
+.result .row{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:4px}
+.result .row b{color:var(--ink);font:500 14px 'JetBrains Mono',monospace}
+.log{margin-top:14px}
+.log h2{font-size:18px;margin:0 0 8px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--mute);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.n{font-family:'JetBrains Mono',monospace}
+.empty{color:var(--mute);font-size:14px;padding:14px 0}
+.ghost{background:none;border:1px solid var(--line);color:var(--mute);border-radius:10px;padding:8px 12px;font:600 13px Manrope,sans-serif;cursor:pointer;min-height:40px}
+.up{color:var(--up)}.down{color:var(--down)}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.seg button{padding:8px 12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Rewind Trading Sim</h1>
+      <p class="sub" id="modeSub">Go back 10 days, call the move, then watch what really happened.</p>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span>Balance</span><b id="kBal">$10,000</b></div>
+      <div class="kpi"><span>Calls right</span><b id="kAcc">–</b></div>
+      <div class="kpi"><span>Streak</span><b id="kStreak">0</b></div>
+    </div>
+  </header>
+
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Mode">
+      <button id="mRewind" aria-pressed="true">Rewind 10 days</button>
+      <button id="mLive" aria-pressed="false">From right now</button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="chead">
+        <div><div class="name" id="cName"></div><span class="price" id="cPrice"></span><span class="chg" id="cChg"></span></div>
+        <div class="name" id="cDate"></div>
+      </div>
+      <div class="fig" id="fig"><svg id="svg" aria-label="Price chart"></svg></div>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <aside class="card ticket">
+      <h2 id="tTitle">Where does it go next?</h2>
+      <p id="tSub"></p>
+      <div class="dir">
+        <button class="u" id="bUp" aria-pressed="false">▲ Up</button>
+        <button class="d" id="bDown" aria-pressed="false">▼ Down</button>
+      </div>
+      <label for="stake">Stake <b id="stakeV"></b></label>
+      <input type="range" id="stake" min="100" max="5000" step="100" value="1000">
+      <label for="lev">Leverage <b id="levV"></b></label>
+      <input type="range" id="lev" min="1" max="10" step="1" value="2">
+      <div id="horWrap" hidden>
+        <label for="hor">Horizon <b id="horV"></b></label>
+        <input type="range" id="hor" min="1" max="20" step="1" value="10">
+      </div>
+      <div class="est"><span>A 5% move pays</span><span id="est"></span></div>
+      <button class="go" id="go" disabled>Pick up or down</button>
+      <div class="result" id="result" hidden></div>
+    </aside>
+  </div>
+
+  <section class="card log">
+    <div class="chead"><h2>Trade log</h2><button class="ghost" id="reset">Reset balance</button></div>
+    <div class="scroll"><table><thead><tr><th>Stock</th><th>Mode</th><th>Call</th><th>Entry</th><th>Exit</th><th>Move</th><th>P&amp;L</th></tr></thead><tbody id="logBody"></tbody></table></div>
+    <div class="empty" id="logEmpty">No trades yet. Your calls show up here.</div>
+  </section>
+
+  <p class="note">Simulated market: the companies are fictional and prices are generated from realistic volatility models, not live quotes. Nothing here is financial advice.</p>
+</div>
+
+<script>
+{
+const TODAY = new Date(2026, 10, 30);
+const HOLIDAYS = ['2026-11-26','2026-12-25','2027-01-01','2026-09-07','2026-10-12'];
+const TICKERS = [
+  {s:'NOVA', n:'Nova Robotics', p:184, mu:.0009, vol:.024, seed:11},
+  {s:'VOLT', n:'Voltline Energy', p:62, mu:-.0004, vol:.031, seed:23},
+  {s:'MRDN', n:'Meridian Bio', p:41, mu:.0002, vol:.042, seed:37},
+  {s:'ORBX', n:'Orbix Cloud', p:312, mu:.0012, vol:.019, seed:51},
+  {s:'TIDE', n:'Tidewater Foods', p:88, mu:.0003, vol:.012, seed:73},
+  {s:'KSTR', n:'Kestrel Air', p:27, mu:-.0007, vol:.036, seed:97}
+];
+const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const isTrading = d => d.getDay()%6!==0 && !HOLIDAYS.includes(iso(d));
+const fmtD = d => d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const money = v => (v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money0 = v => (v<0?'-':'')+'$'+Math.round(Math.abs(v)).toLocaleString('en-US');
+const pct = v => (v>=0?'+':'')+(v*100).toFixed(2)+'%';
+
+function rng(seed){let s=seed%2147483647||1;return()=>{s=s*16807%2147483647;return(s-1)/2147483646}}
+function gauss(r){let u=0,v=0;while(!u)u=r();while(!v)v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+
+function tradingDaysBack(n){const out=[];const d=new Date(TODAY);while(out.length<n){if(isTrading(d))out.unshift(new Date(d));d.setDate(d.getDate()-1)}return out}
+function tradingDaysAhead(from,n){const out=[];const d=new Date(from);while(out.length<n){d.setDate(d.getDate()+1);if(isTrading(d))out.push(new Date(d))}return out}
+
+const DAYS = tradingDaysBack(140);
+const cut = new Date(TODAY); cut.setDate(cut.getDate()-10);
+let DEC = 0; DAYS.forEach((d,i)=>{if(d<=cut)DEC=i});
+
+function buildHistory(t){
+  const r=rng(t.seed*7919), out=[]; let p=t.p, regime=0;
+  for(let i=0;i<DAYS.length;i++){
+    if(r()<.06) regime=(r()-.5)*t.vol*.6;
+    const ret=t.mu+regime+t.vol*gauss(r)*(r()<.04?2.2:1);
+    p=Math.max(1,p*Math.exp(ret)); out.push(p);
+  }
+  return out;
+}
+TICKERS.forEach(t=>t.hist=buildHistory(t));
+
+const ma = (a,i,n) => { if(i<n-1) return null; let s=0; for(let k=i-n+1;k<=i;k++) s+=a[k]; return s/n };
+function rsi(a,i,n=14){let g=0,l=0;for(let k=i-n+1;k<=i;k++){const d=a[k]-a[k-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+g/l)}
+function volat(a,i,n=20){const r=[];for(let k=i-n+1;k<=i;k++)r.push(Math.log(a[k]/a[k-1]));const m=r.reduce((x,y)=>x+y,0)/n;return Math.sqrt(r.reduce((x,y)=>x+(y-m)**2,0)/n)*Math.sqrt(252)}
+
+let S = {mode:'rewind', t:0, dir:null, phase:'pick', run:null, hover:null};
+let W0 = {bal:10000, log:[], streak:0};
+try{const j=JSON.parse(localStorage.getItem('rewind-sim')||'null');if(j&&typeof j.bal==='number')W0=j}catch(e){}
+const save=()=>{try{localStorage.setItem('rewind-sim',JSON.stringify(W0))}catch(e){}};
+
+const $=id=>document.getElementById(id);
+const svg=$('svg'), fig=$('fig');
+
+function tick(){return TICKERS[S.t]}
+function anchorIdx(){return S.mode==='rewind'?DEC:DAYS.length-1}
+function horizon(){return S.mode==='rewind'?DAYS.length-1-DEC:+$('hor').value}
+
+function renderChips(){
+  $('chips').innerHTML=TICKERS.map((t,i)=>`<button class="chip" data-i="${i}" aria-pressed="${i===S.t}">${t.s}<small>${t.n.split(' ')[0]}</small></button>`).join('');
+}
+
+function renderHeader(){
+  const t=tick(), a=anchorIdx(), h=t.hist;
+  let cur=h[a], date=DAYS[a];
+  if(S.run && S.run.shown.length){const last=S.run.shown[S.run.shown.length-1];cur=last.p;date=S.run.dates[Math.min(S.run.dates.length-1,Math.floor(last.x-a))]||date}
+  const prev=h[a-1];
+  $('cName').textContent=t.s+' · '+t.n;
+  $('cPrice').textContent=money(cur);
+  const c=S.run&&S.run.shown.length?cur/h[a]-1:h[a]/prev-1;
+  $('cChg').textContent=pct(c)+(S.run&&S.run.shown.length?' since entry':' today');
+  $('cChg').className='chg '+(c>=0?'up':'down');
+  const tag=S.mode==='rewind'&&S.phase==='pick'?'Rewound to ':(S.mode==='live'&&S.phase==='pick'?'Today, ':'');
+  $('cDate').textContent=tag+date.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+  const m20=ma(h,a,20), m50=ma(h,a,50);
+  const stats=[
+    ['10-day move',pct(h[a]/h[a-10]-1),h[a]>=h[a-10]],
+    ['RSI (14)',rsi(h,a).toFixed(0),null],
+    ['vs 20-day avg',pct(h[a]/m20-1),h[a]>=m20],
+    ['vs 50-day avg',pct(h[a]/m50-1),h[a]>=m50],
+    ['Volatility',(volat(h,a)*100).toFixed(0)+'% yr',null]
+  ];
+  $('stats').innerHTML=stats.map(([k,v,u])=>`<div class="stat"><span>${k}</span><b class="${u===null?'':u?'up':'down'}">${v}</b></div>`).join('');
+}
+
+function draw(){
+  const W=fig.clientWidth,H=fig.clientHeight; if(!W) return;
+  const t=tick(), h=t.hist, a=anchorIdx(), hz=horizon();
+  const L=Math.max(0,a-Math.min(W<520?40:60,Math.max(25,hz*6))), R=a+hz;
+  const pts=[]; for(let i=L;i<=a;i++) pts.push({x:i,p:h[i]});
+  const fut=S.run?S.run.shown:[];
+  const all=pts.concat(fut);
+  let lo=Math.min(...all.map(q=>q.p)), hi=Math.max(...all.map(q=>q.p));
+  const pad=(hi-lo)*.12||hi*.02; lo-=pad; hi+=pad;
+  const m={l:8,r:64,t:14,b:26};
+  const X=x=>m.l+(x-L)/(R-L)*(W-m.l-m.r), Y=p=>m.t+(1-(p-lo)/(hi-lo))*(H-m.t-m.b);
+  const step=(hi-lo)/4, mag=10**Math.floor(Math.log10(step)), st=Math.ceil(step/mag)*mag;
+  let g='';
+  for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${W-m.r+8}" y="${Y(v)+4}">${v>=100?v.toFixed(0):v.toFixed(2)}</text>`}
+  const every=Math.ceil((R-L)/(W<520?4:7));
+  for(let i=L;i<=R;i+=every){const d=i<DAYS.length?DAYS[i]:(S.run&&S.run.dates[i-a-1]);if(d&&X(i)>22&&X(i)<W-m.r-10)g+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle">${fmtD(d)}</text>`}
+  const xa=X(a);
+  if(S.phase==='pick') g+=`<rect x="${xa}" y="${m.t}" width="${W-m.r-xa}" height="${H-m.t-m.b}" fill="url(#fog)"/><text x="${(xa+W-m.r)/2}" y="${(m.t+H-m.b)/2}" text-anchor="middle" style="font:800 ${W<520?32:48}px Manrope;fill:var(--line)">?</text>`;
+  const mav=[]; for(let i=Math.max(L,19);i<=a;i++) mav.push(X(i)+','+Y(ma(h,i,20)));
+  if(mav.length>1) g+=`<polyline points="${mav.join(' ')}" fill="none" stroke="var(--mute)" stroke-width="1.2" stroke-dasharray="4 4" opacity=".7"/>`;
+  const col=h[a]>=h[L]?'var(--up)':'var(--down)';
+  const line=pts.map(q=>X(q.x)+','+Y(q.p)).join(' ');
+  g+=`<polygon points="${X(L)},${H-m.b} ${line} ${xa},${H-m.b}" fill="url(#ga)"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`;
+  if(fut.length){
+    const last=fut[fut.length-1], win=(last.p>=h[a])===(S.dir==='up');
+    const fc=last.p>=h[a]?'var(--up)':'var(--down)';
+    const fl=[{x:a,p:h[a]}].concat(fut).map(q=>X(q.x)+','+Y(q.p)).join(' ');
+    g+=`<line x1="${xa}" x2="${W-m.r}" y1="${Y(h[a])}" y2="${Y(h[a])}" stroke="var(--mark)" stroke-dasharray="2 4"/>`;
+    g+=`<polygon points="${xa},${Y(h[a])} ${fl} ${X(last.x)},${Y(h[a])}" fill="${fc}" opacity=".14"/><polyline points="${fl}" fill="none" stroke="${fc}" stroke-width="2.4" stroke-linejoin="round"/>`;
+    g+=`<circle cx="${X(last.x)}" cy="${Y(last.p)}" r="5" fill="${fc}" stroke="var(--bg)" stroke-width="2"/>`;
+    g+=`<rect x="${W-m.r+2}" y="${Y(last.p)-10}" width="${m.r-4}" height="20" rx="4" fill="${fc}"/><text x="${W-m.r+6}" y="${Y(last.p)+4}" style="fill:var(--bg);font-weight:500">${last.p>=100?last.p.toFixed(1):last.p.toFixed(2)}</text>`;
+    if(S.phase==='done') g+=`<text x="${X(last.x)-8}" y="${Y(last.p)+(last.p>=h[a]?-14:22)}" text-anchor="end" style="font:800 14px Manrope;fill:${win?'var(--up)':'var(--down)'}">${win?'You called it':'Wrong way'}</text>`;
+  }
+  g+=`<line x1="${xa}" x2="${xa}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mark)" stroke-width="1.5"/><circle cx="${xa}" cy="${Y(h[a])}" r="4.5" fill="var(--mark)"/>`;
+  g+=`<text x="${xa+6}" y="${m.t+12}" style="fill:var(--mark)">${S.mode==='rewind'?'10 days ago':'Now'}</text>`;
+  if(S.hover!==null && S.hover>=L && S.hover<=a){const i=S.hover;g+=`<line x1="${X(i)}" x2="${X(i)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" opacity=".5"/><circle cx="${X(i)}" cy="${Y(h[i])}" r="4" fill="var(--ink)"/><text x="${Math.min(X(i)+8,W-m.r-110)}" y="${Math.max(Y(h[i])-10,m.t+28)}" style="fill:var(--ink)">${fmtD(DAYS[i])} ${money(h[i])}</text>`}
+  svg.innerHTML=`<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient><pattern id="fog" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="var(--panel2)"/><line x1="0" y1="0" x2="0" y2="10" stroke="var(--line)" stroke-width="3"/></pattern></defs>`+g;
+  svg._map={L,a,X0:m.l,X1:W-m.r,R};
+}
+const ro=new ResizeObserver(draw); ro.observe(fig);
+svg.addEventListener('pointermove',e=>{const k=svg._map;if(!k)return;const r=svg.getBoundingClientRect();const x=k.L+(e.clientX-r.left-k.X0)/(k.X1-k.X0)*(k.R-k.L);const i=Math.round(x);S.hover=i>=k.L&&i<=k.a?i:null;draw()});
+svg.addEventListener('pointerleave',()=>{S.hover=null;draw()});
+
+function renderTicket(){
+  const rew=S.mode==='rewind', t=tick();
+  $('horWrap').hidden=rew;
+  $('tTitle').textContent=rew?'It is '+fmtD(DAYS[DEC])+'. Up or down?':'Where is '+t.s+' headed?';
+  $('tSub').textContent=rew?`You can only see the chart up to ${fmtD(DAYS[DEC])}. Lock in a call and the next ${horizon()} trading days play out.`:`Call the move from today's close. The sim plays out ${horizon()} trading day${horizon()>1?'s':''} of market action from here.`;
+  $('bUp').setAttribute('aria-pressed',S.dir==='up'); $('bDown').setAttribute('aria-pressed',S.dir==='down');
+  const stake=+$('stake').value, lev=+$('lev').value;
+  $('stakeV').textContent=money0(stake); $('levV').textContent=lev+'×'; $('horV').textContent=$('hor').value+' days';
+  $('est').textContent=money0(Math.min(stake*lev*.05,stake*10));
+  const busy=S.phase==='running';
+  [$('bUp'),$('bDown'),$('stake'),$('lev'),$('hor')].forEach(el=>el.disabled=busy);
+  const go=$('go');
+  if(S.phase==='done'){go.disabled=false;go.textContent='Play again'}
+  else if(busy){go.disabled=true;go.textContent='Playing out…'}
+  else if(stake>W0.bal){go.disabled=true;go.textContent='Stake is more than your balance'}
+  else{go.disabled=!S.dir;go.textContent=S.dir?(S.dir==='up'?'Lock in ▲ Up':'Lock in ▼ Down'):'Pick up or down'}
+}
+
+function renderKpis(){
+  $('kBal').textContent=money0(W0.bal);
+  const n=W0.log.length, w=W0.log.filter(x=>x.win).length;
+  $('kAcc').textContent=n?`${w}/${n} · ${Math.round(w/n*100)}%`:'–';
+  $('kStreak').textContent=String(W0.streak);
+  $('logEmpty').hidden=n>0;
+  $('logBody').innerHTML=W0.log.slice().reverse().slice(0,30).map(x=>`<tr><td><b>${x.s}</b></td><td>${x.mode}</td><td class="${x.dir==='up'?'up':'down'}">${x.dir==='up'?'▲ Up':'▼ Down'} ${x.lev}×</td><td class="n">${money(x.e)}</td><td class="n">${money(x.x)}</td><td class="n ${x.x>=x.e?'up':'down'}">${pct(x.x/x.e-1)}</td><td class="n ${x.pnl>=0?'up':'down'}">${x.pnl>=0?'+':''}${money0(x.pnl)}</td></tr>`).join('');
+}
+
+function renderAll(){renderChips();renderHeader();renderTicket();renderKpis();draw()}
+
+function bridge(r,from,to,n,vol){
+  const out=[];let w=0;const ws=[0];for(let k=1;k<=n;k++){w+=gauss(r);ws.push(w)}
+  for(let k=1;k<=n;k++){const f=k/n;const b=ws[k]-f*ws[n];out.push(from*Math.exp(Math.log(to/from)*f+b*vol*.6/Math.sqrt(n)))}
+  out[n-1]=to;return out;
+}
+
+function start(){
+  const t=tick(), a=anchorIdx(), hz=horizon();
+  const r=rng(Date.now()%2147483646+1);
+  let closes, dates;
+  if(S.mode==='rewind'){closes=t.hist.slice(a+1,a+1+hz);dates=DAYS.slice(a+1,a+1+hz)}
+  else{closes=[];let p=t.hist[a];for(let i=0;i<hz;i++){p=p*Math.exp(t.mu+t.vol*gauss(r)*(r()<.05?2:1));closes.push(p)}dates=tradingDaysAhead(DAYS[a],hz)}
+  const SUB=12, fine=[]; let prev=t.hist[a];
+  closes.forEach((c,i)=>{bridge(r,prev,c,SUB,t.vol).forEach((p,k)=>fine.push({x:a+i+(k+1)/SUB,p}));prev=c});
+  S.run={fine,shown:[],dates,stake:+$('stake').value,lev:+$('lev').value,entry:t.hist[a]};
+  S.phase='running'; $('result').hidden=true; renderTicket();
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const per=Math.max(8,Math.min(40,2400/fine.length));
+  let i=0;
+  const stepFn=()=>{
+    const n=reduce?fine.length:Math.min(fine.length,i+1); S.run.shown=fine.slice(0,n); i=n;
+    renderHeader(); draw(); liveResult(false);
+    if(i<fine.length) S.timer=setTimeout(stepFn,per); else finish();
+  };
+  stepFn();
+}
+
+function pnlOf(exit){
+  const {stake,lev,entry}=S.run; const mv=exit/entry-1;
+  return Math.max(-stake,stake*lev*mv*(S.dir==='up'?1:-1));
+}
+
+function liveResult(final){
+  const R=S.run, last=R.shown[R.shown.length-1]; if(!last) return;
+  const pnl=pnlOf(last.p), win=pnl>0, mv=last.p/R.entry-1;
+  const el=$('result'); el.hidden=false;
+  const liq=pnl<=-R.stake+.005;
+  el.style.borderColor=final?(win?'var(--up)':'var(--down)'):'var(--line)';
+  el.innerHTML=`<div class="v ${final?(win?'up':'down'):''}">${final?(win?'You called it.':(liq?'Liquidated.':'Wrong way.')):'Live P&amp;L'}</div>
+  <div class="big ${pnl>=0?'up':'down'}">${pnl>=0?'+':''}${money(pnl)}</div>
+  <div class="row"><span>Entry</span><b>${money(R.entry)}</b></div>
+  <div class="row"><span>${final?'Exit':'Now'}</span><b>${money(last.p)}</b></div>
+  <div class="row"><span>Price move</span><b class="${mv>=0?'up':'down'}">${pct(mv)}</b></div>
+  <div class="row"><span>Your position</span><b>${S.dir==='up'?'Long':'Short'} ${money0(R.stake)} at ${R.lev}×</b></div>`;
+}
+
+function finish(){
+  const R=S.run, t=tick(), exit=R.shown[R.shown.length-1].p, pnl=pnlOf(exit), win=pnl>0;
+  W0.bal=Math.max(0,W0.bal+pnl); W0.streak=win?W0.streak+1:0;
+  W0.log.push({s:t.s,mode:S.mode==='rewind'?'Rewind':'Live',dir:S.dir,lev:R.lev,e:R.entry,x:exit,pnl,win});
+  if(W0.log.length>200) W0.log.shift();
+  save(); S.phase='done'; liveResult(true); renderKpis(); renderTicket(); draw();
+}
+
+function resetRound(){clearTimeout(S.timer);S.run=null;S.phase='pick';S.dir=null;$('result').hidden=true}
+
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b||S.phase==='running')return;resetRound();S.t=+b.dataset.i;renderAll()});
+function setMode(m){if(S.phase==='running')return;resetRound();S.mode=m;$('mRewind').setAttribute('aria-pressed',m==='rewind');$('mLive').setAttribute('aria-pressed',m==='live');
+  $('modeSub').textContent=m==='rewind'?'Go back 10 days, call the move, then watch what really happened.':'Call the move from today, then watch the market play it out.';renderAll()}
+$('mRewind').onclick=()=>setMode('rewind'); $('mLive').onclick=()=>setMode('live');
+$('bUp').onclick=()=>{S.dir='up';renderTicket()}; $('bDown').onclick=()=>{S.dir='down';renderTicket()};
+['stake','lev'].forEach(id=>$(id).addEventListener('input',renderTicket));
+$('hor').addEventListener('input',()=>{renderTicket();draw()});
+$('go').onclick=()=>{if(S.phase==='done'){resetRound();renderAll()}else if(S.dir&&S.phase==='pick')start()};
+let armed=false;
+$('reset').onclick=()=>{if(!armed){armed=true;$('reset').textContent='Tap again to confirm';setTimeout(()=>{armed=false;$('reset').textContent='Reset balance'},3000);return}
+  armed=false;$('reset').textContent='Reset balance';W0={bal:10000,log:[],streak:0};save();resetRound();renderAll()};
+
+renderAll();
+}
+</script>
