@@ -27,7 +27,8 @@ h1{font-size:clamp(30px,4vw,44px);font-weight:800;letter-spacing:-.02em;line-hei
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:7px 12px;cursor:pointer;font:600 14px Manrope,sans-serif;min-height:40px}
 .chip[aria-pressed=true]{border-color:var(--mark);box-shadow:inset 0 0 0 1px var(--mark)}
-.chip small{color:var(--mute);font-weight:500;margin-left:4px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
+.mute{color:var(--mute);font-size:13px}
 .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:14px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
 .chead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
@@ -102,7 +103,7 @@ td.n{font-family:'JetBrains Mono',monospace}
         <div><div class="name" id="cName"></div><span class="price" id="cPrice"></span><span class="chg" id="cChg"></span></div>
         <div class="name" id="cDate"></div>
       </div>
-      <div class="fig" id="fig"><svg id="svg" aria-label="Price chart"></svg></div>
+      <div class="fig" id="fig"><div class="loading" id="loading">Loading real prices…</div><svg id="svg" aria-label="Price chart"></svg></div>
       <div class="stats" id="stats"></div>
     </section>
 
@@ -133,140 +134,113 @@ td.n{font-family:'JetBrains Mono',monospace}
     <div class="empty" id="logEmpty">No trades yet. Your calls show up here.</div>
   </section>
 
-  <p class="note">Simulated market: the companies are fictional and prices are generated from realistic volatility models, not live quotes. Nothing here is financial advice.</p>
+  <p class="note"><span id="asof">Real prices from Yahoo Finance.</span> Rewind replays what actually happened; "From right now" simulates the future from each stock's real volatility. Practice money only, not financial advice.</p>
 </div>
 
 <script>
 {
-const TODAY = new Date(2026, 10, 30);
-const HOLIDAYS = ['2026-11-26','2026-12-25','2027-01-01','2026-09-07','2026-10-12'];
-const TICKERS = [
-  {s:'NOVA', n:'Nova Robotics', p:184, mu:.0009, vol:.024, seed:11},
-  {s:'VOLT', n:'Voltline Energy', p:62, mu:-.0004, vol:.031, seed:23},
-  {s:'MRDN', n:'Meridian Bio', p:41, mu:.0002, vol:.042, seed:37},
-  {s:'ORBX', n:'Orbix Cloud', p:312, mu:.0012, vol:.019, seed:51},
-  {s:'TIDE', n:'Tidewater Foods', p:88, mu:.0003, vol:.012, seed:73},
-  {s:'KSTR', n:'Kestrel Air', p:27, mu:-.0007, vol:.036, seed:97}
-];
-const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const isTrading = d => d.getDay()%6!==0 && !HOLIDAYS.includes(iso(d));
-const fmtD = d => d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-const money = v => (v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-const money0 = v => (v<0?'-':'')+'$'+Math.round(Math.abs(v)).toLocaleString('en-US');
-const pct = v => (v>=0?'+':'')+(v*100).toFixed(2)+'%';
-
-function rng(seed){let s=seed%2147483647||1;return()=>{s=s*16807%2147483647;return(s-1)/2147483646}}
-function gauss(r){let u=0,v=0;while(!u)u=r();while(!v)v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
-
-function tradingDaysBack(n){const out=[];const d=new Date(TODAY);while(out.length<n){if(isTrading(d))out.unshift(new Date(d));d.setDate(d.getDate()-1)}return out}
-function tradingDaysAhead(from,n){const out=[];const d=new Date(from);while(out.length<n){d.setDate(d.getDate()+1);if(isTrading(d))out.push(new Date(d))}return out}
-
-const DAYS = tradingDaysBack(140);
-const cut = new Date(TODAY); cut.setDate(cut.getDate()-10);
-let DEC = 0; DAYS.forEach((d,i)=>{if(d<=cut)DEC=i});
-
-function buildHistory(t){
-  const r=rng(t.seed*7919), out=[]; let p=t.p, regime=0;
-  for(let i=0;i<DAYS.length;i++){
-    if(r()<.06) regime=(r()-.5)*t.vol*.6;
-    const ret=t.mu+regime+t.vol*gauss(r)*(r()<.04?2.2:1);
-    p=Math.max(1,p*Math.exp(ret)); out.push(p);
-  }
-  return out;
-}
-TICKERS.forEach(t=>t.hist=buildHistory(t));
-
-const ma = (a,i,n) => { if(i<n-1) return null; let s=0; for(let k=i-n+1;k<=i;k++) s+=a[k]; return s/n };
-function rsi(a,i,n=14){let g=0,l=0;for(let k=i-n+1;k<=i;k++){const d=a[k]-a[k-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+g/l)}
-function volat(a,i,n=20){const r=[];for(let k=i-n+1;k<=i;k++)r.push(Math.log(a[k]/a[k-1]));const m=r.reduce((x,y)=>x+y,0)/n;return Math.sqrt(r.reduce((x,y)=>x+(y-m)**2,0)/n)*Math.sqrt(252)}
-
-let S = {mode:'rewind', t:0, dir:null, phase:'pick', run:null, hover:null};
-let W0 = {bal:10000, log:[], streak:0};
-try{const j=JSON.parse(localStorage.getItem('rewind-sim')||'null');if(j&&typeof j.bal==='number')W0=j}catch(e){}
-const save=()=>{try{localStorage.setItem('rewind-sim',JSON.stringify(W0))}catch(e){}};
-
 const $=id=>document.getElementById(id);
 const svg=$('svg'), fig=$('fig');
+const HOLIDAYS=['2026-12-25','2027-01-01','2027-01-18','2027-02-15'];
+const ymdIn=(d,tz)=>new Intl.DateTimeFormat('en-CA',{timeZone:tz}).format(d);
+const toDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fmtD=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const money=v=>(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money0=v=>(v<0?'-':'')+'$'+Math.round(Math.abs(v)).toLocaleString('en-US');
+const pct=v=>(v>=0?'+':'')+(v*100).toFixed(2)+'%';
+const ax=v=>v>=1000?Math.round(v).toLocaleString('en-US'):v>=100?v.toFixed(0):v.toFixed(2);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function rng(seed){let s=seed%2147483647||1;return()=>{s=s*16807%2147483647;return(s-1)/2147483646}}
+function gauss(r){let u=0,v=0;while(!u)u=r();while(!v)v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+const ma=(a,i,n)=>{if(i<n-1)return null;let s=0;for(let k=i-n+1;k<=i;k++)s+=a[k];return s/n};
+function rsi(a,i,n=14){let g=0,l=0;for(let k=i-n+1;k<=i;k++){const d=a[k]-a[k-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+g/l)}
+function logRets(a,from,to){const r=[];for(let k=Math.max(1,from);k<=to;k++)r.push(Math.log(a[k]/a[k-1]));return r}
+function sd(r){const m=r.reduce((x,y)=>x+y,0)/r.length;return Math.sqrt(r.reduce((x,y)=>x+(y-m)**2,0)/r.length)}
 
-function tick(){return TICKERS[S.t]}
-function anchorIdx(){return S.mode==='rewind'?DEC:DAYS.length-1}
-function horizon(){return S.mode==='rewind'?DAYS.length-1-DEC:+$('hor').value}
+let T=[], ASOF='';
+let S={mode:'rewind',t:0,dir:null,phase:'pick',run:null,hover:null};
+let W0={bal:10000,log:[],streak:0};
+try{const j=JSON.parse(localStorage.getItem('rewind-sim-real')||'null');if(j&&typeof j.bal==='number')W0=j}catch(e){}
+const save=()=>{try{localStorage.setItem('rewind-sim-real',JSON.stringify(W0))}catch(e){}};
 
-function renderChips(){
-  $('chips').innerHTML=TICKERS.map((t,i)=>`<button class="chip" data-i="${i}" aria-pressed="${i===S.t}">${t.s}<small>${t.n.split(' ')[0]}</small></button>`).join('');
+function prep(st){
+  const tz=st.tz||'America/New_York', crypto=/-USD$/.test(st.s);
+  st.crypto=crypto; st.ds=st.daily.t.map(x=>ymdIn(new Date(x*1000),tz)); st.days=st.ds.map(toDate); st.hist=st.daily.p;
+  st.hds=st.hourly.t.map(x=>ymdIn(new Date(x*1000),tz));
+  const n=st.hist.length, cut=ymdIn(new Date(Date.now()-10*864e5),tz);
+  let A=0; st.ds.forEach((d,i)=>{if(d<=cut)A=i}); if(A>n-3)A=n-(crypto?11:8); st.A=A;
+  const r=logRets(st.hist,n-120,n-1); st.vol=sd(r); st.mu=r.reduce((x,y)=>x+y,0)/r.length*.5;
+  return st;
 }
+function tick(){return T[S.t]}
+function anchorIdx(){const t=tick();return S.mode==='rewind'?t.A:t.hist.length-1}
+function horizon(){const t=tick();return S.mode==='rewind'?t.hist.length-1-t.A:+$('hor').value}
+function futureDates(t,from,n){const out=[];const d=new Date(from);while(out.length<n){d.setDate(d.getDate()+1);if(t.crypto||(d.getDay()%6!==0&&!HOLIDAYS.includes(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))))out.push(new Date(d))}return out}
+function dayAt(i){const t=tick();if(i<t.days.length)return t.days[i];return S.run&&S.run.dates[i-anchorIdx()-1]}
+
+function renderChips(){$('chips').innerHTML=T.map((t,i)=>`<button class="chip" data-i="${i}" aria-pressed="${i===S.t}">${esc(t.s.replace('-USD',''))}</button>`).join('')}
 
 function renderHeader(){
   const t=tick(), a=anchorIdx(), h=t.hist;
-  let cur=h[a], date=DAYS[a];
-  if(S.run && S.run.shown.length){const last=S.run.shown[S.run.shown.length-1];cur=last.p;date=S.run.dates[Math.min(S.run.dates.length-1,Math.floor(last.x-a))]||date}
-  const prev=h[a-1];
+  let cur=h[a], date=t.days[a]; const live=S.run&&S.run.shown.length;
+  if(live){const last=S.run.shown[S.run.shown.length-1];cur=last.p;date=dayAt(Math.min(a+S.run.dates.length,Math.ceil(last.x)))||date}
   $('cName').textContent=t.s+' · '+t.n;
   $('cPrice').textContent=money(cur);
-  const c=S.run&&S.run.shown.length?cur/h[a]-1:h[a]/prev-1;
-  $('cChg').textContent=pct(c)+(S.run&&S.run.shown.length?' since entry':' today');
+  const c=live?cur/h[a]-1:h[a]/h[a-1]-1;
+  $('cChg').textContent=pct(c)+(live?' since entry':' that day');
   $('cChg').className='chg '+(c>=0?'up':'down');
-  const tag=S.mode==='rewind'&&S.phase==='pick'?'Rewound to ':(S.mode==='live'&&S.phase==='pick'?'Today, ':'');
+  const tag=S.phase==='pick'?(S.mode==='rewind'?'Rewound to ':'Last close, '):(S.mode==='live'&&live?'Simulated · ':'');
   $('cDate').textContent=tag+date.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'});
   const m20=ma(h,a,20), m50=ma(h,a,50);
-  const stats=[
-    ['10-day move',pct(h[a]/h[a-10]-1),h[a]>=h[a-10]],
-    ['RSI (14)',rsi(h,a).toFixed(0),null],
-    ['vs 20-day avg',pct(h[a]/m20-1),h[a]>=m20],
-    ['vs 50-day avg',pct(h[a]/m50-1),h[a]>=m50],
-    ['Volatility',(volat(h,a)*100).toFixed(0)+'% yr',null]
-  ];
+  const stats=[['10-day move',pct(h[a]/h[a-10]-1),h[a]>=h[a-10]],['RSI (14)',rsi(h,a).toFixed(0),null],['vs 20-day avg',pct(h[a]/m20-1),h[a]>=m20],['vs 50-day avg',pct(h[a]/m50-1),h[a]>=m50],['Volatility',(sd(logRets(h,a-19,a))*Math.sqrt(t.crypto?365:252)*100).toFixed(0)+'% yr',null]];
   $('stats').innerHTML=stats.map(([k,v,u])=>`<div class="stat"><span>${k}</span><b class="${u===null?'':u?'up':'down'}">${v}</b></div>`).join('');
 }
 
 function draw(){
-  const W=fig.clientWidth,H=fig.clientHeight; if(!W) return;
+  const W=fig.clientWidth,H=fig.clientHeight; if(!W||!T.length) return;
   const t=tick(), h=t.hist, a=anchorIdx(), hz=horizon();
   const L=Math.max(0,a-Math.min(W<520?40:60,Math.max(25,hz*6))), R=a+hz;
   const pts=[]; for(let i=L;i<=a;i++) pts.push({x:i,p:h[i]});
-  const fut=S.run?S.run.shown:[];
-  const all=pts.concat(fut);
+  const fut=S.run?S.run.shown:[], all=pts.concat(fut);
   let lo=Math.min(...all.map(q=>q.p)), hi=Math.max(...all.map(q=>q.p));
   const pad=(hi-lo)*.12||hi*.02; lo-=pad; hi+=pad;
-  const m={l:8,r:64,t:14,b:26};
+  const m={l:8,r:W<520?60:72,t:14,b:26};
   const X=x=>m.l+(x-L)/(R-L)*(W-m.l-m.r), Y=p=>m.t+(1-(p-lo)/(hi-lo))*(H-m.t-m.b);
   const step=(hi-lo)/4, mag=10**Math.floor(Math.log10(step)), st=Math.ceil(step/mag)*mag;
   let g='';
-  for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${W-m.r+8}" y="${Y(v)+4}">${v>=100?v.toFixed(0):v.toFixed(2)}</text>`}
+  for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st) g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${W-m.r+8}" y="${Y(v)+4}">${ax(v)}</text>`;
   const every=Math.ceil((R-L)/(W<520?4:7));
-  for(let i=L;i<=R;i+=every){const d=i<DAYS.length?DAYS[i]:(S.run&&S.run.dates[i-a-1]);if(d&&X(i)>22&&X(i)<W-m.r-10)g+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle">${fmtD(d)}</text>`}
+  for(let i=R;i>=L;i-=every){const d=dayAt(i);if(d&&X(i)>24&&X(i)<W-m.r-4)g+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle">${fmtD(d)}</text>`}
   const xa=X(a);
-  if(S.phase==='pick') g+=`<rect x="${xa}" y="${m.t}" width="${W-m.r-xa}" height="${H-m.t-m.b}" fill="url(#fog)"/><text x="${(xa+W-m.r)/2}" y="${(m.t+H-m.b)/2}" text-anchor="middle" style="font:800 ${W<520?32:48}px Manrope;fill:var(--line)">?</text>`;
+  if(S.phase==='pick') g+=`<rect x="${xa}" y="${m.t}" width="${W-m.r-xa}" height="${H-m.t-m.b}" fill="url(#fog)"/><text x="${(xa+W-m.r)/2}" y="${(m.t+H-m.b)/2+16}" text-anchor="middle" style="font:800 ${W<520?32:48}px Manrope;fill:var(--line)">?</text>`;
   const mav=[]; for(let i=Math.max(L,19);i<=a;i++) mav.push(X(i)+','+Y(ma(h,i,20)));
   if(mav.length>1) g+=`<polyline points="${mav.join(' ')}" fill="none" stroke="var(--mute)" stroke-width="1.2" stroke-dasharray="4 4" opacity=".7"/>`;
-  const col=h[a]>=h[L]?'var(--up)':'var(--down)';
-  const line=pts.map(q=>X(q.x)+','+Y(q.p)).join(' ');
+  const col=h[a]>=h[L]?'var(--up)':'var(--down)', line=pts.map(q=>X(q.x)+','+Y(q.p)).join(' ');
   g+=`<polygon points="${X(L)},${H-m.b} ${line} ${xa},${H-m.b}" fill="url(#ga)"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`;
   if(fut.length){
-    const last=fut[fut.length-1], win=(last.p>=h[a])===(S.dir==='up');
-    const fc=last.p>=h[a]?'var(--up)':'var(--down)';
+    const last=fut[fut.length-1], win=(last.p>=h[a])===(S.dir==='up'), fc=last.p>=h[a]?'var(--up)':'var(--down)';
     const fl=[{x:a,p:h[a]}].concat(fut).map(q=>X(q.x)+','+Y(q.p)).join(' ');
     g+=`<line x1="${xa}" x2="${W-m.r}" y1="${Y(h[a])}" y2="${Y(h[a])}" stroke="var(--mark)" stroke-dasharray="2 4"/>`;
-    g+=`<polygon points="${xa},${Y(h[a])} ${fl} ${X(last.x)},${Y(h[a])}" fill="${fc}" opacity=".14"/><polyline points="${fl}" fill="none" stroke="${fc}" stroke-width="2.4" stroke-linejoin="round"/>`;
+    g+=`<polygon points="${xa},${Y(h[a])} ${fl} ${X(last.x)},${Y(h[a])}" fill="${fc}" opacity=".14"/><polyline points="${fl}" fill="none" stroke="${fc}" stroke-width="2.2" stroke-linejoin="round"/>`;
     g+=`<circle cx="${X(last.x)}" cy="${Y(last.p)}" r="5" fill="${fc}" stroke="var(--bg)" stroke-width="2"/>`;
-    g+=`<rect x="${W-m.r+2}" y="${Y(last.p)-10}" width="${m.r-4}" height="20" rx="4" fill="${fc}"/><text x="${W-m.r+6}" y="${Y(last.p)+4}" style="fill:var(--bg);font-weight:500">${last.p>=100?last.p.toFixed(1):last.p.toFixed(2)}</text>`;
-    if(S.phase==='done') g+=`<text x="${X(last.x)-8}" y="${Y(last.p)+(last.p>=h[a]?-14:22)}" text-anchor="end" style="font:800 14px Manrope;fill:${win?'var(--up)':'var(--down)'}">${win?'You called it':'Wrong way'}</text>`;
+    g+=`<rect x="${W-m.r+2}" y="${Y(last.p)-10}" width="${m.r-4}" height="20" rx="4" fill="${fc}"/><text x="${W-m.r+6}" y="${Y(last.p)+4}" style="fill:var(--bg)">${ax(last.p)}</text>`;
+    if(S.phase==='done') g+=`<text x="${xa-8}" y="${m.t+30}" text-anchor="end" style="font:800 15px Manrope;fill:${win?'var(--up)':'var(--down)'}">${win?'You called it':'Wrong way'}</text>`;
   }
   g+=`<line x1="${xa}" x2="${xa}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mark)" stroke-width="1.5"/><circle cx="${xa}" cy="${Y(h[a])}" r="4.5" fill="var(--mark)"/>`;
-  g+=`<text x="${xa+6}" y="${m.t+12}" style="fill:var(--mark)">${S.mode==='rewind'?'10 days ago':'Now'}</text>`;
-  if(S.hover!==null && S.hover>=L && S.hover<=a){const i=S.hover;g+=`<line x1="${X(i)}" x2="${X(i)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" opacity=".5"/><circle cx="${X(i)}" cy="${Y(h[i])}" r="4" fill="var(--ink)"/><text x="${Math.min(X(i)+8,W-m.r-110)}" y="${Math.max(Y(h[i])-10,m.t+28)}" style="fill:var(--ink)">${fmtD(DAYS[i])} ${money(h[i])}</text>`}
+  g+=`<text x="${xa-6}" y="${m.t+12}" text-anchor="end" style="fill:var(--mark)">${S.mode==='rewind'?'You are here':'Now'}</text>`;
+  if(S.hover!==null&&S.hover>=L&&S.hover<=a){const i=S.hover;g+=`<line x1="${X(i)}" x2="${X(i)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" opacity=".5"/><circle cx="${X(i)}" cy="${Y(h[i])}" r="4" fill="var(--ink)"/><text x="${Math.min(X(i)+8,W-m.r-130)}" y="${Math.max(Y(h[i])-10,m.t+30)}" style="fill:var(--ink)">${fmtD(t.days[i])} ${money(h[i])}</text>`}
   svg.innerHTML=`<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient><pattern id="fog" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="var(--panel2)"/><line x1="0" y1="0" x2="0" y2="10" stroke="var(--line)" stroke-width="3"/></pattern></defs>`+g;
   svg._map={L,a,X0:m.l,X1:W-m.r,R};
 }
 const ro=new ResizeObserver(draw); ro.observe(fig);
-svg.addEventListener('pointermove',e=>{const k=svg._map;if(!k)return;const r=svg.getBoundingClientRect();const x=k.L+(e.clientX-r.left-k.X0)/(k.X1-k.X0)*(k.R-k.L);const i=Math.round(x);S.hover=i>=k.L&&i<=k.a?i:null;draw()});
+svg.addEventListener('pointermove',e=>{const k=svg._map;if(!k)return;const r=svg.getBoundingClientRect();const i=Math.round(k.L+(e.clientX-r.left-k.X0)/(k.X1-k.X0)*(k.R-k.L));S.hover=i>=k.L&&i<=k.a?i:null;draw()});
 svg.addEventListener('pointerleave',()=>{S.hover=null;draw()});
 
 function renderTicket(){
-  const rew=S.mode==='rewind', t=tick();
+  const rew=S.mode==='rewind', t=tick(), hz=horizon(), a=anchorIdx(), unit=t.crypto?'day':'trading day';
   $('horWrap').hidden=rew;
-  $('tTitle').textContent=rew?'It is '+fmtD(DAYS[DEC])+'. Up or down?':'Where is '+t.s+' headed?';
-  $('tSub').textContent=rew?`You can only see the chart up to ${fmtD(DAYS[DEC])}. Lock in a call and the next ${horizon()} trading days play out.`:`Call the move from today's close. The sim plays out ${horizon()} trading day${horizon()>1?'s':''} of market action from here.`;
+  $('tTitle').textContent=rew?'It is '+fmtD(t.days[a])+'. Up or down?':'Where is '+t.s+' headed?';
+  $('tSub').textContent=rew?`The chart stops at the ${fmtD(t.days[a])} close. Lock in a call and the next ${hz} ${unit}s replay hour by hour, exactly as they happened.`:`You enter at the real ${fmtD(t.days[a])} close. Nobody knows the future, so the next ${hz} ${unit}${hz>1?'s':''} are simulated from ${t.s}'s real volatility.`;
   $('bUp').setAttribute('aria-pressed',S.dir==='up'); $('bDown').setAttribute('aria-pressed',S.dir==='down');
   const stake=+$('stake').value, lev=+$('lev').value;
   $('stakeV').textContent=money0(stake); $('levV').textContent=lev+'×'; $('horV').textContent=$('hor').value+' days';
@@ -286,70 +260,63 @@ function renderKpis(){
   $('kAcc').textContent=n?`${w}/${n} · ${Math.round(w/n*100)}%`:'–';
   $('kStreak').textContent=String(W0.streak);
   $('logEmpty').hidden=n>0;
-  $('logBody').innerHTML=W0.log.slice().reverse().slice(0,30).map(x=>`<tr><td><b>${x.s}</b></td><td>${x.mode}</td><td class="${x.dir==='up'?'up':'down'}">${x.dir==='up'?'▲ Up':'▼ Down'} ${x.lev}×</td><td class="n">${money(x.e)}</td><td class="n">${money(x.x)}</td><td class="n ${x.x>=x.e?'up':'down'}">${pct(x.x/x.e-1)}</td><td class="n ${x.pnl>=0?'up':'down'}">${x.pnl>=0?'+':''}${money0(x.pnl)}</td></tr>`).join('');
+  $('logBody').innerHTML=W0.log.slice().reverse().slice(0,30).map(x=>`<tr><td><b>${esc(x.s)}</b> <span class="mute">${esc(x.d||'')}</span></td><td>${x.mode}</td><td class="${x.dir==='up'?'up':'down'}">${x.dir==='up'?'▲ Up':'▼ Down'} ${x.lev}×</td><td class="n">${money(x.e)}</td><td class="n">${money(x.x)}</td><td class="n ${x.x>=x.e?'up':'down'}">${pct(x.x/x.e-1)}</td><td class="n ${x.pnl>=0?'up':'down'}">${x.pnl>=0?'+':''}${money0(x.pnl)}</td></tr>`).join('');
 }
-
 function renderAll(){renderChips();renderHeader();renderTicket();renderKpis();draw()}
 
 function bridge(r,from,to,n,vol){
-  const out=[];let w=0;const ws=[0];for(let k=1;k<=n;k++){w+=gauss(r);ws.push(w)}
-  for(let k=1;k<=n;k++){const f=k/n;const b=ws[k]-f*ws[n];out.push(from*Math.exp(Math.log(to/from)*f+b*vol*.6/Math.sqrt(n)))}
+  const ws=[0];let w=0;for(let k=1;k<=n;k++){w+=gauss(r);ws.push(w)}
+  const out=[];for(let k=1;k<=n;k++){const f=k/n;out.push(from*Math.exp(Math.log(to/from)*f+(ws[k]-f*ws[n])*vol*.6/Math.sqrt(n)))}
   out[n-1]=to;return out;
 }
 
 function start(){
-  const t=tick(), a=anchorIdx(), hz=horizon();
-  const r=rng(Date.now()%2147483646+1);
-  let closes, dates;
-  if(S.mode==='rewind'){closes=t.hist.slice(a+1,a+1+hz);dates=DAYS.slice(a+1,a+1+hz)}
-  else{closes=[];let p=t.hist[a];for(let i=0;i<hz;i++){p=p*Math.exp(t.mu+t.vol*gauss(r)*(r()<.05?2:1));closes.push(p)}dates=tradingDaysAhead(DAYS[a],hz)}
-  const SUB=12, fine=[]; let prev=t.hist[a];
-  closes.forEach((c,i)=>{bridge(r,prev,c,SUB,t.vol).forEach((p,k)=>fine.push({x:a+i+(k+1)/SUB,p}));prev=c});
-  S.run={fine,shown:[],dates,stake:+$('stake').value,lev:+$('lev').value,entry:t.hist[a]};
+  const t=tick(), a=anchorIdx(), hz=horizon(), fine=[]; let dates;
+  if(S.mode==='rewind'){
+    dates=t.days.slice(a+1,a+1+hz);
+    for(let j=a+1;j<=a+hz;j++){
+      const hp=t.hourly.p.filter((_,k)=>t.hds[k]===t.ds[j]);
+      const sub=t.crypto?hp.filter((_,k)=>k%3===2):hp;
+      sub.forEach((p,k)=>fine.push({x:j-1+(k+1)/(sub.length+1),p}));
+      fine.push({x:j,p:t.hist[j]});
+    }
+  } else {
+    const r=rng(Date.now()%2147483646+1); let prev=t.hist[a];
+    dates=futureDates(t,t.days[a],hz);
+    for(let i=0;i<hz;i++){const c=prev*Math.exp(t.mu+t.vol*gauss(r)*(r()<.05?2:1));bridge(r,prev,c,8,t.vol).forEach((p,k)=>fine.push({x:a+i+(k+1)/8,p}));prev=c}
+  }
+  S.run={fine,shown:[],dates,stake:+$('stake').value,lev:+$('lev').value,entry:t.hist[a],d:fmtD(t.days[a])};
   S.phase='running'; $('result').hidden=true; renderTicket();
-  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const per=Math.max(8,Math.min(40,2400/fine.length));
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches, per=Math.max(20,Math.min(90,3200/fine.length));
   let i=0;
-  const stepFn=()=>{
-    const n=reduce?fine.length:Math.min(fine.length,i+1); S.run.shown=fine.slice(0,n); i=n;
-    renderHeader(); draw(); liveResult(false);
-    if(i<fine.length) S.timer=setTimeout(stepFn,per); else finish();
-  };
+  const stepFn=()=>{i=reduce?fine.length:i+1;S.run.shown=fine.slice(0,i);renderHeader();draw();liveResult(false);if(i<fine.length)S.timer=setTimeout(stepFn,per);else finish()};
   stepFn();
 }
-
-function pnlOf(exit){
-  const {stake,lev,entry}=S.run; const mv=exit/entry-1;
-  return Math.max(-stake,stake*lev*mv*(S.dir==='up'?1:-1));
-}
-
+function pnlOf(exit){const {stake,lev,entry}=S.run;return Math.max(-stake,stake*lev*(exit/entry-1)*(S.dir==='up'?1:-1))}
 function liveResult(final){
   const R=S.run, last=R.shown[R.shown.length-1]; if(!last) return;
-  const pnl=pnlOf(last.p), win=pnl>0, mv=last.p/R.entry-1;
-  const el=$('result'); el.hidden=false;
-  const liq=pnl<=-R.stake+.005;
-  el.style.borderColor=final?(win?'var(--up)':'var(--down)'):'var(--line)';
+  const pnl=pnlOf(last.p), win=pnl>0, mv=last.p/R.entry-1, liq=pnl<=-R.stake+.005, el=$('result');
+  el.hidden=false; el.style.borderColor=final?(win?'var(--up)':'var(--down)'):'var(--line)';
   el.innerHTML=`<div class="v ${final?(win?'up':'down'):''}">${final?(win?'You called it.':(liq?'Liquidated.':'Wrong way.')):'Live P&amp;L'}</div>
   <div class="big ${pnl>=0?'up':'down'}">${pnl>=0?'+':''}${money(pnl)}</div>
-  <div class="row"><span>Entry</span><b>${money(R.entry)}</b></div>
-  <div class="row"><span>${final?'Exit':'Now'}</span><b>${money(last.p)}</b></div>
+  <div class="row"><span>Entry · ${R.d}</span><b>${money(R.entry)}</b></div>
+  <div class="row"><span>${final?'Exit':'Now'}${final&&S.mode==='rewind'?' · '+fmtD(R.dates[R.dates.length-1]):''}</span><b>${money(last.p)}</b></div>
   <div class="row"><span>Price move</span><b class="${mv>=0?'up':'down'}">${pct(mv)}</b></div>
-  <div class="row"><span>Your position</span><b>${S.dir==='up'?'Long':'Short'} ${money0(R.stake)} at ${R.lev}×</b></div>`;
+  <div class="row"><span>Your position</span><b>${S.dir==='up'?'Long':'Short'} ${money0(R.stake)} at ${R.lev}×</b></div>
+  ${final?`<div class="row"><span>${S.mode==='rewind'?'Real prices':'Simulated outcome'}</span><b></b></div>`:''}`;
 }
-
 function finish(){
   const R=S.run, t=tick(), exit=R.shown[R.shown.length-1].p, pnl=pnlOf(exit), win=pnl>0;
   W0.bal=Math.max(0,W0.bal+pnl); W0.streak=win?W0.streak+1:0;
-  W0.log.push({s:t.s,mode:S.mode==='rewind'?'Rewind':'Live',dir:S.dir,lev:R.lev,e:R.entry,x:exit,pnl,win});
+  W0.log.push({s:t.s,d:R.d,mode:S.mode==='rewind'?'Rewind':'Sim',dir:S.dir,lev:R.lev,e:R.entry,x:exit,pnl,win});
   if(W0.log.length>200) W0.log.shift();
   save(); S.phase='done'; liveResult(true); renderKpis(); renderTicket(); draw();
 }
-
 function resetRound(){clearTimeout(S.timer);S.run=null;S.phase='pick';S.dir=null;$('result').hidden=true}
 
 $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b||S.phase==='running')return;resetRound();S.t=+b.dataset.i;renderAll()});
 function setMode(m){if(S.phase==='running')return;resetRound();S.mode=m;$('mRewind').setAttribute('aria-pressed',m==='rewind');$('mLive').setAttribute('aria-pressed',m==='live');
-  $('modeSub').textContent=m==='rewind'?'Go back 10 days, call the move, then watch what really happened.':'Call the move from today, then watch the market play it out.';renderAll()}
+  $('modeSub').textContent=m==='rewind'?'Go back 10 days, call the move, then watch what really happened.':'Call the move from the latest close, then watch a simulated future play out.';renderAll()}
 $('mRewind').onclick=()=>setMode('rewind'); $('mLive').onclick=()=>setMode('live');
 $('bUp').onclick=()=>{S.dir='up';renderTicket()}; $('bDown').onclick=()=>{S.dir='down';renderTicket()};
 ['stake','lev'].forEach(id=>$(id).addEventListener('input',renderTicket));
@@ -359,6 +326,10 @@ let armed=false;
 $('reset').onclick=()=>{if(!armed){armed=true;$('reset').textContent='Tap again to confirm';setTimeout(()=>{armed=false;$('reset').textContent='Reset balance'},3000);return}
   armed=false;$('reset').textContent='Reset balance';W0={bal:10000,log:[],streak:0};save();resetRound();renderAll()};
 
-renderAll();
+fetch('data.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(d=>{
+  $('loading').hidden=true; T=d.stocks.map(prep); ASOF=fmtD(T[0].days[T[0].days.length-1]);
+  $('asof').textContent=`Real prices from Yahoo Finance, daily and hourly, through the ${ASOF} close (downloaded ${new Date(d.fetchedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}).`;
+  renderAll();
+}).catch(e=>{$('loading').textContent='Could not load price data ('+e.message+').'});
 }
 </script>
