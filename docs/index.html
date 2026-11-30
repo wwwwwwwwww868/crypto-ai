@@ -443,6 +443,16 @@
   .faq-item .q { font-weight: 600; margin-bottom: 4px; }
   .faq-item .a { color: var(--ink-dim); }
 
+  /* Embed mode (?embed=1): fills a Google Sites / iframe panel, article hidden. */
+  .embed, .embed body { background: var(--page-bg); }
+  .embed .hero { padding: 14px 12px; align-items: flex-start; }
+  .embed .content { display: none; }
+  .embed .calculator { box-shadow: none; }
+  .embed .arcade { box-shadow: none; }
+  .embed .embed-out { display: block; }
+  .embed-out { display: none; position: fixed; right: 10px; bottom: 10px; font-size: 12px; color: var(--ink-dim); text-decoration: none; background: rgba(255,255,255,0.7); border-radius: 8px; padding: 4px 9px; }
+  .embed-out:hover { color: var(--ink); }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
   }
@@ -456,6 +466,8 @@
 </style>
 </head>
 <body>
+
+  <a class="embed-out" id="embedOut" href="#" target="_blank" rel="noopener">Open full page ↗</a>
 
   <div class="hero">
     <div class="calculator" id="calcView">
@@ -793,7 +805,7 @@
       <!-- Memory -->
       <div class="game-panel hidden" id="panel-memory" data-panel="memory">
         <div class="game-status">
-          <span class="status-left"><span>Moves: <strong id="memMoves">0</strong></span><span class="best">Best: <span id="memBest">—</span></span></span>
+          <span class="status-left"><span id="memStatus">Moves: <strong id="memMoves">0</strong></span><span class="best">Best: <span id="memBest">—</span></span></span>
           <button class="ghost-btn" id="memRestart">Restart</button>
         </div>
         <div class="memory-board" id="memBoard"></div>
@@ -966,6 +978,20 @@
   </div>
 
 <script>
+/* ==================================================================
+   EMBED MODE — ?embed=1 drops the article so the page fits an iframe
+   panel (Google Sites, Notion, anything that embeds by URL).
+================================================================== */
+if (new URLSearchParams(location.search).has('embed')) {
+  document.documentElement.classList.add('embed');
+  document.addEventListener('DOMContentLoaded', () => {
+    const out = document.getElementById('embedOut');
+    const url = new URL(location.href);
+    url.searchParams.delete('embed');
+    out.href = url.href;
+  });
+}
+
 /* ==================================================================
    🔐 SECRET CODE — type these digits, then press "=", to open the arcade.
    Nothing else on the page links to it.
@@ -2804,6 +2830,7 @@ function initMemory() {
   memMatchedCount = 0;
   memMoves = 0;
   memLock = false;
+  $('memStatus').innerHTML = 'Moves: <strong id="memMoves">0</strong>';
   $('memMoves').textContent = 0;
   showBest('memory', $('memBest'), true);
 }
@@ -2832,7 +2859,7 @@ function flipMemCard(card) {
     memMatchedCount++;
     if (memMatchedCount === MEM_EMOJI.length) {
       recordBest('memory', memMoves, $('memBest'), true);
-      setTimeout(() => alert(`You matched everything in ${memMoves} moves! 🎉`), 200);
+      $('memStatus').textContent = `All matched in ${memMoves} moves! 🎉`;
     }
   } else {
     memLock = true;
