@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0b10">
+<title>Reelbox</title>
+<style>
+  :root {
+    --bg: #0b0b10;
+    --panel: #16161f;
+    --line: #2a2a38;
+    --text: #f4f4f7;
+    --muted: #9a9aae;
+    --accent: #ffb020;
+    --love: #ff4d6d;
+    --nav-h: 60px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  #app { position: fixed; inset: 0; max-width: 520px; margin: 0 auto; background: #000; }
+  .view { position: absolute; inset: 0 0 var(--nav-h) 0; display: none; }
+  .view.active { display: block; }
+
+  /* ---------- Feed ---------- */
+  .feed { height: 100%; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; }
+  .feed::-webkit-scrollbar { display: none; }
+  .slide { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always;
+    background: #000; overflow: hidden; }
+  .slide video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .slide .shade { position: absolute; inset: auto 0 0 0; height: 45%; pointer-events: none;
+    background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+  .meta { position: absolute; left: 14px; right: 84px; bottom: 18px; pointer-events: none; }
+  .meta .who { font-weight: 700; margin-bottom: 6px; }
+  .meta .cap { font-size: 14px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+  .meta .date { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .rail { position: absolute; right: 8px; bottom: 22px; display: flex; flex-direction: column;
+    gap: 18px; align-items: center; }
+  .rail button { display: flex; flex-direction: column; align-items: center; gap: 3px;
+    font-size: 12px; text-shadow: 0 1px 2px #000; }
+  .rail svg { width: 34px; height: 34px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+  .rail .liked svg { fill: var(--love); stroke: var(--love); }
+  .rail .saved svg { fill: var(--accent); stroke: var(--accent); }
+  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.15); }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .paused-icon { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+    opacity: 0; transition: opacity .15s; }
+  .slide.paused .paused-icon { opacity: .85; }
+  .paused-icon svg { width: 80px; height: 80px; fill: rgba(255,255,255,.85); }
+  .burst { position: absolute; width: 110px; height: 110px; pointer-events: none; fill: var(--love);
+    transform: translate(-50%, -50%) scale(.2); animation: burst .8s ease-out forwards; }
+  @keyframes burst {
+    0% { opacity: 0; transform: translate(-50%,-50%) scale(.2) rotate(-12deg); }
+    25% { opacity: 1; transform: translate(-50%,-50%) scale(1.15) rotate(6deg); }
+    60% { opacity: 1; transform: translate(-50%,-50%) scale(1) rotate(0); }
+    100% { opacity: 0; transform: translate(-50%,-90%) scale(1.3); }
+  }
+  .topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex;
+    justify-content: center; gap: 22px; padding: 14px 12px; font-weight: 600;
+    background: linear-gradient(rgba(0,0,0,.55), transparent); }
+  .topbar button { opacity: .6; padding-bottom: 4px; border-bottom: 2px solid transparent; }
+  .topbar button.on { opacity: 1; border-color: var(--text); }
+  .mute { position: absolute; top: 10px; right: 10px; z-index: 6; padding: 6px; }
+  .mute svg { width: 24px; height: 24px; }
+
+  /* ---------- Empty state ---------- */
+  .empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; gap: 14px; color: var(--muted); }
+  .empty h2 { color: var(--text); margin: 0; }
+  .btn { background: var(--accent); color: #1a1200; font-weight: 700; border-radius: 10px; padding: 12px 18px; }
+  .btn.ghost { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+
+  /* ---------- Nav ---------- */
+  nav { position: absolute; left: 0; right: 0; bottom: 0; height: var(--nav-h); display: flex;
+    background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; font-size: 11px; color: var(--muted); }
+  nav button.on { color: var(--text); }
+  nav svg { width: 24px; height: 24px; }
+  nav .plus span { display: grid; place-items: center; width: 46px; height: 30px; border-radius: 9px;
+    background: var(--accent); color: #1a1200; font-size: 24px; font-weight: 800; line-height: 1; }
+
+  /* ---------- Profile / grid ---------- */
+  .scroll { height: 100%; overflow-y: auto; background: var(--bg); }
+  .profile-head { padding: 28px 16px 16px; text-align: center; }
+  .avatar { width: 88px; height: 88px; border-radius: 50%; margin: 0 auto 10px; display: grid; place-items: center;
+    font-size: 38px; font-weight: 800; background: linear-gradient(135deg, var(--accent), #7c5cff); color: #111; }
+  .name { font-size: 18px; font-weight: 700; }
+  .stats { display: flex; justify-content: center; gap: 28px; margin: 14px 0; }
+  .stats b { display: block; font-size: 18px; }
+  .stats small { color: var(--muted); }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; padding: 12px; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--text); border-color: var(--text); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  .tile { position: relative; aspect-ratio: 9 / 16; background: var(--panel) center / cover no-repeat; }
+  .tile span { position: absolute; left: 6px; bottom: 5px; font-size: 12px; text-shadow: 0 1px 2px #000; }
+  .grid-empty { grid-column: 1 / -1; padding: 40px 16px; text-align: center; color: var(--muted); }
+
+  /* ---------- Sheets ---------- */
+  .sheet-bg { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.5); display: none; }
+  .sheet-bg.open { display: block; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 520px; margin: 0 auto; max-height: 72%;
+    display: flex; flex-direction: column; background: var(--panel); border-radius: 16px 16px 0 0;
+    padding-bottom: env(safe-area-inset-bottom); }
+  .sheet header { padding: 14px 16px; text-align: center; font-weight: 700; border-bottom: 1px solid var(--line); position: relative; }
+  .sheet header button { position: absolute; right: 12px; top: 10px; font-size: 22px; }
+  .sheet .body { overflow-y: auto; padding: 12px 16px; flex: 1; }
+  .comment { display: flex; gap: 10px; margin-bottom: 14px; }
+  .comment .av { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #333; display: grid; place-items: center; font-size: 14px; }
+  .comment p { margin: 2px 0 0; font-size: 14px; }
+  .comment small { color: var(--muted); }
+  .comment-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  input, textarea { width: 100%; background: #0f0f16; color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font: inherit; }
+  textarea { resize: vertical; min-height: 80px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+  .menu button { display: block; width: 100%; text-align: left; padding: 14px 4px; border-bottom: 1px solid var(--line); }
+  .menu .danger { color: var(--love); }
+  .toast { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 40; background: rgba(30,30,40,.95);
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .queue { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+  .queue div { aspect-ratio: 9/16; border-radius: 6px; background: #222 center / cover; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Feed -->
+  <section class="view active" id="view-feed">
+    <div class="topbar">
+      <button data-order="new" class="on">Newest</button>
+      <button data-order="shuffle">Shuffle</button>
+      <button data-order="saved">Saved</button>
+    </div>
+    <button class="mute" id="muteBtn" aria-label="Toggle sound"></button>
+    <div class="feed" id="feed"></div>
+  </section>
+
+  <!-- Profile -->
+  <section class="view" id="view-me">
+    <div class="scroll">
+      <div class="profile-head">
+        <div class="avatar" id="avatar">R</div>
+        <div class="name" id="profileName">@me</div>
+        <div class="stats">
+          <div><b id="stVideos">0</b><small>Videos</small></div>
+          <div><b id="stLikes">0</b><small>Likes</small></div>
+          <div><b id="stViews">0</b><small>Views</small></div>
+        </div>
+        <button class="btn ghost" id="editName">Edit name</button>
+      </div>
+      <div class="tabs">
+        <button class="on" data-grid="all">All</button>
+        <button data-grid="liked">Liked</button>
+        <button data-grid="saved">Saved</button>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+
+  <nav>
+    <button class="on" data-view="feed"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/></svg>Home</button>
+    <button class="plus" id="addBtn" aria-label="Add videos"><span>+</span></button>
+    <button data-view="me"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/></svg>Me</button>
+  </nav>
+</div>
+
+<input type="file" id="filePick" accept="video/*" multiple hidden>
+
+<!-- Upload sheet -->
+<div class="sheet-bg" id="uploadSheet">
+  <div class="sheet">
+    <header>New post<button data-close>×</button></header>
+    <div class="body">
+      <div class="queue" id="queue"></div>
+      <label for="capInput">Caption (applies to all selected videos)</label>
+      <textarea id="capInput" placeholder="Say something… #hashtags work"></textarea>
+      <div style="display:flex; gap:8px; margin-top:14px">
+        <button class="btn ghost" id="pickMore" style="flex:1">Choose videos</button>
+        <button class="btn" id="postBtn" style="flex:1">Post</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Comments sheet -->
+<div class="sheet-bg" id="commentSheet">
+  <div class="sheet">
+    <header><span id="cCount">Comments</span><button data-close>×</button></header>
+    <div class="body" id="cList"></div>
+    <form class="comment-form" id="cForm">
+      <input id="cInput" placeholder="Add a comment…" autocomplete="off">
+      <button class="btn" type="submit">Send</button>
+    </form>
+  </div>
+</div>
+
+<!-- More menu -->
+<div class="sheet-bg" id="menuSheet">
+  <div class="sheet">
+    <header>Options<button data-close>×</button></header>
+    <div class="body menu">
+      <button id="mEdit">Edit caption</button>
+      <button id="mDownload">Save to device</button>
+      <button id="mLoop">Loop: on</button>
+      <button id="mDelete" class="danger">Delete video</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  // ---------------- Icons ----------------
+  const I = {
+    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3.1 4.5 6.7 4.5c2.1 0 3.5 1.2 4.3 2.4.8-1.2 2.2-2.4 4.3-2.4 3.6 0 5.8 3.7 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><path d="M4 5h16v11H9l-5 4z" stroke-linejoin="round"/></svg>',
+    mark: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><path d="M6 3h12v18l-6-5-6 5z" stroke-linejoin="round"/></svg>',
+    dots: '<svg viewBox="0 0 24 24" fill="#fff"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>',
+    bigHeart: '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3.1 4.5 6.7 4.5c2.1 0 3.5 1.2 4.3 2.4.8-1.2 2.2-2.4 4.3-2.4 3.6 0 5.8 3.7 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>',
+    soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
+    soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff"/><path d="m16 9 6 6m0-6-6 6"/></svg>',
+  };
+
+  // ---------------- Storage (IndexedDB) ----------------
+  const DB_NAME = 'reelbox', STORE = 'videos';
+  let db;
+  function openDB() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  }
+  const tx = (mode, fn) => !db ? Promise.resolve() : new Promise((res, rej) => {
+    const t = db.transaction(STORE, mode), s = t.objectStore(STORE);
+    const out = fn(s);
+    t.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
+    t.onerror = () => rej(t.error);
+  });
+  const dbAll = () => tx('readonly', s => s.getAll());
+  const dbPut = v => tx('readwrite', s => s.put(v));
+  const dbDel = id => tx('readwrite', s => s.delete(id));
+
+  const settings = {
+    get(k, d) { try { const v = localStorage.getItem('reelbox:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('reelbox:' + k, JSON.stringify(v)); } catch {} },
+  };
+
+  // ---------------- State ----------------
+  let videos = [];          // records (without object URLs)
+  const urls = new Map();   // id -> object URL
+  let order = 'new';
+  let muted = settings.get('muted', true);
+  let loop = settings.get('loop', true);
+  let userName = settings.get('name', 'me');
+  let current = null;       // id of video in menu/comments
+  let pending = [];         // files waiting to post
+
+  const $ = s => document.querySelector(s);
+  const feed = $('#feed');
+
+  const urlFor = v => { if (!urls.has(v.id)) urls.set(v.id, URL.createObjectURL(v.blob)); return urls.get(v.id); };
+  const fmt = n => n >= 1e6 ? (n/1e6).toFixed(1) + 'M' : n >= 1e3 ? (n/1e3).toFixed(1) + 'K' : String(n);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const ago = t => {
+    const s = (Date.now() - t) / 1000;
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.floor(s/60) + 'm ago';
+    if (s < 86400) return Math.floor(s/3600) + 'h ago';
+    return new Date(t).toLocaleDateString();
+  };
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1600);
+  }
+
+  // ---------------- Thumbnails ----------------
+  function makeThumb(blob) {
+    return new Promise(res => {
+      const v = document.createElement('video');
+      const u = URL.createObjectURL(blob);
+      v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = u;
+      const done = (val) => { URL.revokeObjectURL(u); res(val); };
+      v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 3); };
+      v.onseeked = () => {
+        try {
+          const w = 270, h = Math.round(w * (v.videoHeight / v.videoWidth || 16/9));
+          const c = document.createElement('canvas'); c.width = w; c.height = h;
+          c.getContext('2d').drawImage(v, 0, 0, w, h);
+          done({ thumb: c.toDataURL('image/jpeg', .7), duration: v.duration });
+        } catch { done({ thumb: '', duration: v.duration }); }
+      };
+      v.onerror = () => done({ thumb: '', duration: 0 });
+      setTimeout(() => done({ thumb: '', duration: 0 }), 8000);
+    });
+  }
+
+  // ---------------- Feed rendering ----------------
+  function orderedList() {
+    let list = [...videos];
+    if (order === 'saved') list = list.filter(v => v.saved);
+    if (order === 'shuffle') {
+      for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    } else list.sort((a, b) => b.created - a.created);
+    return list;
+  }
+
+  let observer;
+  function renderFeed(scrollToId) {
+    if (observer) observer.disconnect();
+    feed.innerHTML = '';
+    const list = orderedList();
+    if (!list.length) {
+      feed.innerHTML = order === 'saved' && videos.length
+        ? '<div class="empty"><h2>Nothing saved yet</h2><p>Tap the bookmark on any video to save it here.</p></div>'
+        : `<div class="empty"><h2>Your feed is empty</h2>
+           <p>Add videos from your device. They're stored right here in your browser, so the feed keeps working with no internet.</p>
+           <button class="btn" id="emptyAdd">Add videos</button></div>`;
+      const b = $('#emptyAdd'); if (b) b.onclick = openUpload;
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const v of list) frag.appendChild(slide(v));
+    feed.appendChild(frag);
+
+    observer = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        const vid = e.target.querySelector('video');
+        if (e.isIntersecting && e.intersectionRatio > 0.6) {
+          if (!vid.src) vid.src = urlFor(byId(e.target.dataset.id));
+          vid.muted = muted; vid.loop = loop;
+          vid.play().catch(() => { vid.muted = true; muted = true; updateMute(); vid.play().catch(() => {}); });
+          e.target.classList.remove('paused');
+          countView(e.target.dataset.id);
+        } else {
+          vid.pause();
+        }
+      }
+      // preload the neighbours of what's visible
+      const vis = [...feed.children].findIndex(s => { const r = s.getBoundingClientRect(); return r.top >= -5 && r.top < 5; });
+      [vis - 1, vis + 1, vis + 2].forEach(i => {
+        const s = feed.children[i]; if (!s) return;
+        const vid = s.querySelector('video'); if (!vid.src) { vid.preload = 'auto'; vid.src = urlFor(byId(s.dataset.id)); }
+      });
+    }, { root: feed, threshold: [0, 0.6, 1] });
+    [...feed.children].forEach(s => observer.observe(s));
+
+    if (scrollToId) {
+      const el = feed.querySelector(`[data-id="${scrollToId}"]`);
+      if (el) feed.scrollTop = el.offsetTop;
+    } else feed.scrollTop = 0;
+  }
+
+  const byId = id => videos.find(v => v.id === id);
+
+  function slide(v) {
+    const s = document.createElement('div');
+    s.className = 'slide'; s.dataset.id = v.id;
+    s.innerHTML = `
+      <video playsinline preload="metadata" ${v.thumb ? `poster="${v.thumb}"` : ''}></video>
+      <div class="shade"></div>
+      <div class="paused-icon">${I.play}</div>
+      <div class="meta">
+        <div class="who">@${esc(userName)}</div>
+        <div class="cap">${esc(v.caption || '')}</div>
+        <div class="date">${ago(v.created)} · ${fmt(v.views || 0)} views</div>
+      </div>
+      <div class="rail">
+        <button class="like ${v.liked ? 'liked' : ''}">${I.heart}<span>${fmt(v.likes || 0)}</span></button>
+        <button class="cmt">${I.chat}<span>${fmt((v.comments || []).length)}</span></button>
+        <button class="save ${v.saved ? 'saved' : ''}">${I.mark}<span>${v.saved ? 'Saved' : 'Save'}</span></button>
+        <button class="more">${I.dots}<span>More</span></button>
+      </div>
+      <div class="progress"><i></i></div>`;
+
+    const vid = s.querySelector('video');
+    const bar = s.querySelector('.progress i');
+    vid.addEventListener('timeupdate', () => { if (vid.duration) bar.style.width = (vid.currentTime / vid.duration * 100) + '%'; });
+    vid.addEventListener('ended', () => { if (!loop) { const n = s.nextElementSibling; if (n) feed.scrollTo({ top: n.offsetTop, behavior: 'smooth' }); } });
+
+    // tap = pause/play, double tap = like
+    let lastTap = 0, tapTimer;
+    s.addEventListener('click', e => {
+      if (e.target.closest('.rail')) return;
+      const now = Date.now();
+      if (now - lastTap < 280) {
+        clearTimeout(tapTimer);
+        heartBurst(s, e.clientX - s.getBoundingClientRect().left, e.clientY - s.getBoundingClientRect().top);
+        if (!v.liked) toggleLike(v, s);
+      } else {
+        tapTimer = setTimeout(() => {
+          if (vid.paused) { vid.play().catch(() => {}); s.classList.remove('paused'); }
+          else { vid.pause(); s.classList.add('paused'); }
+        }, 280);
+      }
+      lastTap = now;
+    });
+
+    // scrub by dragging along the progress bar area
+    const prog = s.querySelector('.progress');
+    prog.style.height = '14px'; prog.style.background = 'transparent';
+    prog.innerHTML = '<div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.15)"></div>';
+    prog.firstChild.appendChild(bar);
+    const seek = e => { const r = prog.getBoundingClientRect(); if (vid.duration) vid.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * vid.duration; };
+    prog.addEventListener('pointerdown', e => { e.stopPropagation(); prog.setPointerCapture(e.pointerId); seek(e); prog.onpointermove = seek; });
+    prog.addEventListener('pointerup', () => { prog.onpointermove = null; });
+    prog.addEventListener('click', e => e.stopPropagation());
+
+    s.querySelector('.like').onclick = () => toggleLike(v, s);
+    s.querySelector('.save').onclick = () => toggleSave(v, s);
+    s.querySelector('.cmt').onclick = () => openComments(v);
+    s.querySelector('.more').onclick = () => { current = v.id; $('#mLoop').textContent = 'Loop: ' + (loop ? 'on' : 'off'); openSheet('#menuSheet'); };
+    return s;
+  }
+
+  function heartBurst(s, x, y) {
+    const h = document.createElement('div');
+    h.innerHTML = I.bigHeart; const svg = h.firstChild; svg.classList.add('burst');
+    svg.style.left = x + 'px'; svg.style.top = y + 'px';
+    s.appendChild(svg); setTimeout(() => svg.remove(), 850);
+  }
+
+  async function toggleLike(v, s) {
+    v.liked = !v.liked; v.likes = Math.max(0, (v.likes || 0) + (v.liked ? 1 : -1));
+    const b = s.querySelector('.like'); b.classList.toggle('liked', v.liked); b.querySelector('span').textContent = fmt(v.likes);
+    await dbPut(v);
+  }
+  async function toggleSave(v, s) {
+    v.saved = !v.saved;
+    const b = s.querySelector('.save'); b.classList.toggle('saved', v.saved); b.querySelector('span').textContent = v.saved ? 'Saved' : 'Save';
+    toast(v.saved ? 'Saved' : 'Removed from saved');
+    await dbPut(v);
+  }
+  const viewed = new Set();
+  function countView(id) {
+    if (viewed.has(id)) return; viewed.add(id);
+    const v = byId(id); if (!v) return;
+    v.views = (v.views || 0) + 1; dbPut(v);
+  }
+
+  // ---------------- Sound ----------------
+  function updateMute() {
+    $('#muteBtn').innerHTML = muted ? I.soundOff : I.soundOn;
+    feed.querySelectorAll('video').forEach(v => v.muted = muted);
+    settings.set('muted', muted);
+  }
+  $('#muteBtn').onclick = () => { muted = !muted; updateMute(); toast(muted ? 'Sound off' : 'Sound on'); };
+
+  // ---------------- Sheets ----------------
+  function openSheet(sel) { $(sel).classList.add('open'); }
+  function closeSheets() { document.querySelectorAll('.sheet-bg').forEach(x => x.classList.remove('open')); }
+  document.querySelectorAll('.sheet-bg').forEach(bg => {
+    bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) closeSheets(); });
+  });
+
+  // Comments
+  function openComments(v) {
+    current = v.id; renderComments(); openSheet('#commentSheet');
+    setTimeout(() => $('#cInput').focus(), 50);
+  }
+  function renderComments() {
+    const v = byId(current); const list = v.comments || [];
+    $('#cCount').textContent = `${list.length} comment${list.length === 1 ? '' : 's'}`;
+    $('#cList').innerHTML = list.length ? list.map(c => `
+      <div class="comment"><div class="av">${esc(userName[0] || '?').toUpperCase()}</div>
+      <div><small>@${esc(userName)} · ${ago(c.t)}</small><p>${esc(c.text)}</p></div></div>`).join('')
+      : '<p style="color:var(--muted);text-align:center">No comments yet. Leave a note for yourself.</p>';
+  }
+  $('#cForm').onsubmit = async e => {
+    e.preventDefault();
+    const text = $('#cInput').value.trim(); if (!text) return;
+    const v = byId(current); v.comments = [...(v.comments || []), { text, t: Date.now() }];
+    $('#cInput').value = ''; renderComments(); await dbPut(v);
+    const s = feed.querySelector(`[data-id="${v.id}"] .cmt span`); if (s) s.textContent = fmt(v.comments.length);
+  };
+
+  // Menu
+  $('#mEdit').onclick = async () => {
+    const v = byId(current); closeSheets();
+    const c = prompt('Caption', v.caption || ''); if (c === null) return;
+    v.caption = c; await dbPut(v);
+    const el = feed.querySelector(`[data-id="${v.id}"] .cap`); if (el) el.textContent = c;
+  };
+  $('#mDownload').onclick = () => {
+    const v = byId(current); closeSheets();
+    const a = document.createElement('a'); a.href = urlFor(v); a.download = v.name || 'video.mp4'; a.click();
+  };
+  $('#mLoop').onclick = () => {
+    loop = !loop; settings.set('loop', loop); $('#mLoop').textContent = 'Loop: ' + (loop ? 'on' : 'off');
+    feed.querySelectorAll('video').forEach(x => x.loop = loop);
+    toast(loop ? 'Videos will loop' : 'Auto-advance to next video');
+  };
+  $('#mDelete').onclick = async () => {
+    if (!confirm('Delete this video from Reelbox? This cannot be undone.')) return;
+    const id = current; closeSheets();
+    await dbDel(id);
+    if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
+    videos = videos.filter(v => v.id !== id);
+    const el = feed.querySelector(`[data-id="${id}"]`); const next = el && (el.nextElementSibling || el.previousElementSibling);
+    renderFeed(next && next.dataset.id); renderProfile(); toast('Deleted');
+  };
+
+  // ---------------- Upload ----------------
+  function openUpload() { pending = []; $('#queue').innerHTML = ''; $('#capInput').value = ''; $('#filePick').click(); }
+  $('#addBtn').onclick = openUpload;
+  $('#pickMore').onclick = () => $('#filePick').click();
+  $('#filePick').onchange = e => {
+    const files = [...e.target.files].filter(f => f.type.startsWith('video/'));
+    e.target.value = '';
+    if (!files.length) return;
+    pending.push(...files);
+    for (const f of files) {
+      const d = document.createElement('div'); $('#queue').appendChild(d);
+      makeThumb(f).then(r => { if (r.thumb) d.style.backgroundImage = `url(${r.thumb})`; });
+    }
+    openSheet('#uploadSheet');
+  };
+  $('#postBtn').onclick = async () => {
+    if (!pending.length) { $('#filePick').click(); return; }
+    const btn = $('#postBtn'); btn.disabled = true; btn.textContent = 'Posting…';
+    const caption = $('#capInput').value.trim();
+    let first;
+    try {
+      for (const f of pending) {
+        const { thumb, duration } = await makeThumb(f);
+        const rec = { id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+          blob: f, name: f.name, type: f.type, caption: caption || f.name.replace(/\.[^.]+$/, ''),
+          created: Date.now(), likes: 0, liked: false, saved: false, views: 0, comments: [], thumb, duration };
+        await dbPut(rec); videos.push(rec); first = first || rec.id;
+      }
+      toast(`Posted ${pending.length} video${pending.length > 1 ? 's' : ''}`);
+    } catch (err) {
+      toast('Could not store video — the browser may be out of space');
+      console.error(err);
+    }
+    pending = []; btn.disabled = false; btn.textContent = 'Post'; closeSheets();
+    order = 'new'; setOrderButtons(); showView('feed'); renderFeed(first); renderProfile();
+  };
+
+  // ---------------- Profile ----------------
+  let gridMode = 'all';
+  function renderProfile() {
+    $('#profileName').textContent = '@' + userName;
+    $('#avatar').textContent = (userName[0] || '?').toUpperCase();
+    $('#stVideos').textContent = fmt(videos.length);
+    $('#stLikes').textContent = fmt(videos.reduce((a, v) => a + (v.likes || 0), 0));
+    $('#stViews').textContent = fmt(videos.reduce((a, v) => a + (v.views || 0), 0));
+    let list = [...videos].sort((a, b) => b.created - a.created);
+    if (gridMode === 'liked') list = list.filter(v => v.liked);
+    if (gridMode === 'saved') list = list.filter(v => v.saved);
+    $('#grid').innerHTML = list.length ? '' : '<div class="grid-empty">Nothing here yet.</div>';
+    for (const v of list) {
+      const t = document.createElement('button'); t.className = 'tile';
+      if (v.thumb) t.style.backgroundImage = `url(${v.thumb})`;
+      t.innerHTML = `<span>▶ ${fmt(v.views || 0)}</span>`;
+      t.onclick = () => { order = gridMode === 'saved' ? 'saved' : 'new'; setOrderButtons(); showView('feed'); renderFeed(v.id); };
+      $('#grid').appendChild(t);
+    }
+  }
+  document.querySelectorAll('[data-grid]').forEach(b => b.onclick = () => {
+    gridMode = b.dataset.grid;
+    document.querySelectorAll('[data-grid]').forEach(x => x.classList.toggle('on', x === b));
+    renderProfile();
+  });
+  $('#editName').onclick = () => {
+    const n = prompt('Display name', userName); if (!n) return;
+    userName = n.replace(/^@/, '').trim().slice(0, 30) || 'me'; settings.set('name', userName);
+    renderProfile(); feed.querySelectorAll('.who').forEach(w => w.textContent = '@' + userName);
+  };
+
+  // ---------------- Navigation ----------------
+  function showView(name) {
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+    document.querySelectorAll('nav [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === name));
+    if (name !== 'feed') feed.querySelectorAll('video').forEach(v => v.pause());
+    else {
+      const s = [...feed.children].find(s => Math.abs(s.offsetTop - feed.scrollTop) < 5);
+      const vid = s && s.querySelector('video'); if (vid && vid.src) vid.play().catch(() => {});
+    }
+  }
+  document.querySelectorAll('nav [data-view]').forEach(b => b.onclick = () => { if (b.dataset.view === 'me') renderProfile(); showView(b.dataset.view); });
+  function setOrderButtons() { document.querySelectorAll('[data-order]').forEach(b => b.classList.toggle('on', b.dataset.order === order)); }
+  document.querySelectorAll('[data-order]').forEach(b => b.onclick = () => { order = b.dataset.order; setOrderButtons(); renderFeed(); });
+
+  // keyboard: arrows / j k to move, space to pause, m to mute, l to like
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input, textarea') || !$('#view-feed').classList.contains('active')) return;
+    const h = feed.clientHeight, idx = Math.round(feed.scrollTop / h), s = feed.children[idx];
+    if (['ArrowDown', 'j'].includes(e.key)) { e.preventDefault(); feed.scrollTo({ top: (idx + 1) * h, behavior: 'smooth' }); }
+    if (['ArrowUp', 'k'].includes(e.key)) { e.preventDefault(); feed.scrollTo({ top: (idx - 1) * h, behavior: 'smooth' }); }
+    if (e.key === ' ' && s && s.querySelector('video')) { e.preventDefault(); const v = s.querySelector('video'); v.paused ? (v.play(), s.classList.remove('paused')) : (v.pause(), s.classList.add('paused')); }
+    if (e.key === 'm') $('#muteBtn').click();
+    if (e.key === 'l' && s && s.dataset.id) toggleLike(byId(s.dataset.id), s);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) feed.querySelectorAll('video').forEach(v => v.pause()); });
+
+  // ---------------- Boot ----------------
+  (async () => {
+    updateMute();
+    try {
+      db = await openDB();
+      videos = await dbAll();
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    } catch (e) {
+      toast('Storage unavailable — videos will not be kept after closing');
+      db = null;
+    }
+    renderFeed(); renderProfile();
+  })();
+})();
+</script>
+</body>
+</html>
