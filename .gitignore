@@ -17,3 +17,4 @@ data/
 claude-mini-local/.venv/
 claude-mini-local/out/
 __pycache__/
+!claude-mini-local/data/
