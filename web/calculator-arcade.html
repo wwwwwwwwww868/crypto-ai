@@ -314,6 +314,27 @@
   .br-meta b { color: var(--arcade-text); font-weight: 600; }
   .br-modes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 12px; }
 
+
+  /* FOMO */
+  .fomo-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .fomo-ticker { display: flex; align-items: baseline; gap: 10px; }
+  .fomo-sym { font-family: var(--mono); font-size: 15px; color: var(--arcade-text-dim); letter-spacing: 0.04em; }
+  .fomo-mult { font-family: var(--mono); font-size: 30px; font-variant-numeric: tabular-nums; color: #4ad37a; }
+  .fomo-mult.down { color: var(--arcade-accent-2); }
+  .fomo-hype { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--arcade-text-dim); letter-spacing: 0.08em; text-transform: uppercase; }
+  .fomo-bar { width: 110px; height: 8px; border-radius: 5px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .fomo-bar span { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, var(--arcade-accent), var(--arcade-warn)); transition: transform 0.12s linear; }
+  #fomoCanvas { max-width: 460px; }
+  .fomo-pos { font-family: var(--mono); font-size: 13px; text-align: center; color: var(--arcade-text-dim); margin: 12px 0 10px; min-height: 19px; }
+  .fomo-pos b { color: var(--arcade-text); }
+  .fomo-pos .gain { color: #4ad37a; }
+  .fomo-pos .loss { color: var(--arcade-accent-2); }
+  .fomo-stakes { display: flex; gap: 8px; justify-content: center; margin-bottom: 12px; }
+  .fomo-chat { list-style: none; margin: 14px auto 0; padding: 0; max-width: 460px; display: flex; flex-direction: column; gap: 5px; min-height: 66px; }
+  .fomo-chat li { font-size: 13px; color: var(--arcade-text-dim); background: var(--arcade-bg); border-radius: 8px; padding: 5px 10px; }
+  .fomo-chat b { color: var(--arcade-accent-3); font-weight: 600; }
+  .fomo-chat li.rug b { color: var(--arcade-accent-2); }
+
   /* ---------------- Rewind Trading Sim (Market tab) ---------------- */
 
   #panel-market{--bg:#0a0e13;--panel:#11171f;--panel2:#161e28;--line:#232d3a;--ink:#e9eef4;--mute:#8a97a8;--up:#1fd68f;--down:#ff4d61;--mark:#ffd84a}
@@ -493,6 +514,7 @@
         <div class="tabs" id="tabs">
           <button class="tab-btn headline active" data-game="br">🪂 Battle Royale</button>
           <button class="tab-btn" data-game="market">📈 Market</button>
+          <button class="tab-btn" data-game="fomo">😱 FOMO</button>
           <button class="tab-btn" data-game="snake">🐍 Snake</button>
           <button class="tab-btn" data-game="tetris">🟦 Stacker</button>
           <button class="tab-btn" data-game="pong">🏓 Pong</button>
@@ -609,6 +631,35 @@
 
           <p class="note"><span id="asof">Real prices from Yahoo Finance.</span> Rewind replays what actually happened; "From right now" simulates the future from each stock's real volatility. Practice money only, not financial advice.</p>
         </div>
+      </div>
+
+      <!-- FOMO -->
+      <div class="game-panel hidden" id="panel-fomo" data-panel="fomo">
+        <div class="game-status">
+          <span class="status-left">
+            <span>Wallet: <strong id="fomoWallet">$1,000</strong></span>
+            <span>Coin <strong id="fomoRound">1</strong>/5</span>
+            <span class="best">Best: <span id="fomoBest">0</span></span>
+          </span>
+          <button class="ghost-btn" id="fomoRestart">New run</button>
+        </div>
+        <div class="fomo-top">
+          <div class="fomo-ticker">
+            <span class="fomo-sym" id="fomoSym">$MOONCAT</span>
+            <span class="fomo-mult" id="fomoMult">1.00x</span>
+          </div>
+          <div class="fomo-hype"><span>Hype</span><div class="fomo-bar"><span id="fomoHype"></span></div></div>
+        </div>
+        <canvas class="game-canvas" id="fomoCanvas" width="460" height="200"></canvas>
+        <div class="fomo-pos" id="fomoPos">Flat - pick a stake and ape in</div>
+        <div class="fomo-stakes" id="fomoStakes">
+          <button class="ghost-btn" data-stake="0.25">25%</button>
+          <button class="ghost-btn on" data-stake="0.5">50%</button>
+          <button class="ghost-btn" data-stake="1">All in</button>
+        </div>
+        <button class="primary-btn" id="fomoAction">Ape in</button>
+        <ul class="fomo-chat" id="fomoChat"></ul>
+        <p class="hint"><kbd>Space</kbd> or tap to ape in, then again to cash out. Every coin rugs sooner or later - the only question is whether you are still holding. Play money.</p>
       </div>
 
       <!-- Snake -->
@@ -3104,6 +3155,269 @@ registerGame('sprint', {
   keydown(e) {
     if (e.key === 'ArrowLeft') { sprintKey('left'); return true; }
     if (e.key === 'ArrowRight') { sprintKey('right'); return true; }
+    return false;
+  }
+});
+
+/* ==================================================================
+   FOMO — ape into the pump, cash out before the rug
+================================================================== */
+const fomoCanvas = $('fomoCanvas');
+const fomoCtx = fomoCanvas.getContext('2d');
+const FOMO_W = fomoCanvas.width, FOMO_H = fomoCanvas.height;
+const FOMO_ROUNDS = 5;
+const FOMO_NAMES = ['MOONCAT', 'DOGEBONK', 'SAFEGIGA', 'PEPEFLOKI', 'BONKINU', 'GIGACHAD', 'WIFHAT', 'TURBOFROG', 'LAMBODAO', 'RUGPROOF', 'NOTASCAM', 'FOMO9000'];
+const FOMO_HANDLES = ['deploy_anon', '0xwhale', 'exitliquidity', 'ser_degen', 'chartmommy', 'liq_sniper', 'bagholder91', 'devwallet'];
+const FOMO_PUMP = ['sending it', 'this is the one', 'chart looks criminal', 'up only', 'my rent money is in', 'early. so early.'];
+const FOMO_DIP = ['healthy correction', 'shakeout, diamond hands', 'buying this dip', 'weak hands out', 'accumulation zone'];
+
+let fomoWallet = 1000, fomoRound = 0, fomoStake = 0.5;
+let fomoCoin = null, fomoPos = null, fomoTimer = null, fomoRunOver = false, fomoSoldAt = 0;
+
+function fomoGauss() {
+  let u = 0, v = 0;
+  while (!u) u = Math.random();
+  while (!v) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+const fomoMoney = (v) => '$' + Math.round(v).toLocaleString('en-US');
+
+function fomoChat(text, who, rug) {
+  const list = $('fomoChat');
+  const li = document.createElement('li');
+  if (rug) li.className = 'rug';
+  li.innerHTML = '<b>@' + (who || FOMO_HANDLES[Math.floor(Math.random() * FOMO_HANDLES.length)]) + '</b> ' + text;
+  list.appendChild(li);
+  while (list.children.length > 3) list.removeChild(list.firstChild);
+}
+
+function fomoNewCoin() {
+  fomoCoin = {
+    sym: FOMO_NAMES[Math.floor(Math.random() * FOMO_NAMES.length)],
+    prices: [1], hype: 0.15, ticks: 0, over: false, reason: ''
+  };
+  fomoPos = null;
+  fomoSoldAt = 0;
+  $('fomoSym').textContent = '$' + fomoCoin.sym;
+  $('fomoChat').innerHTML = '';
+  fomoChat('fresh pair, liquidity just locked', 'deploy_anon');
+  fomoRenderHud();
+  fomoDraw();
+}
+
+function fomoPrice() { return fomoCoin.prices[fomoCoin.prices.length - 1]; }
+
+function fomoTick() {
+  const c = fomoCoin;
+  if (!c || c.over) return;
+  c.ticks++;
+  const last = fomoPrice();
+  const dumping = Math.random() < 0.07;
+  const drift = dumping ? -0.07 : 0.004 + c.hype * 0.012;
+  let next = last * Math.exp(drift + 0.03 * fomoGauss());
+  next = Math.max(last * 0.55, next);
+  c.prices.push(next);
+  if (c.prices.length > 240) c.prices.shift();
+
+  c.hype = Math.max(0, Math.min(1, c.hype + (next >= last ? 0.022 : -0.035)));
+
+  const mult = next / c.prices[0];
+  if (!c.said2 && mult > 2) { c.said2 = true; fomoChat('2x. ' + FOMO_PUMP[Math.floor(Math.random() * FOMO_PUMP.length)]); }
+  if (!c.said5 && mult > 5) { c.said5 = true; fomoChat('5x and climbing, do NOT sell'); }
+  if (!c.said10 && mult > 10) { c.said10 = true; fomoChat('10x. mortgage the house'); }
+  if (dumping && Math.random() < 0.6) fomoChat(FOMO_DIP[Math.floor(Math.random() * FOMO_DIP.length)]);
+
+  const rugOdds = 0.002 + c.hype * 0.008 + c.ticks * 0.00005;
+  if (Math.random() < rugOdds) {
+    c.prices.push(next * 0.05);
+    fomoChat('liquidity pulled. gg', 'devwallet', true);
+    return fomoEndRound('rug');
+  }
+  if (c.ticks > 300) {
+    fomoChat('volume died, everyone left');
+    return fomoEndRound('fizzle');
+  }
+  fomoRenderHud();
+  fomoDraw();
+}
+
+function fomoBuy() {
+  if (!fomoCoin || fomoCoin.over || fomoPos) return;
+  const amount = Math.floor(fomoWallet * fomoStake);
+  if (amount < 1) return;
+  fomoWallet -= amount;
+  fomoPos = { entry: fomoPrice(), amount };
+  fomoRenderHud();
+}
+
+function fomoSell() {
+  if (!fomoPos) return;
+  const out = fomoPos.amount * (fomoPrice() / fomoPos.entry);
+  fomoWallet += out;
+  fomoSoldAt = fomoPrice();
+  const gain = out - fomoPos.amount;
+  fomoChat(gain >= 0 ? 'paper hands, took ' + fomoMoney(out) : 'cut it for ' + fomoMoney(out), 'you');
+  fomoPos = null;
+  fomoRenderHud();
+}
+
+function fomoEndRound(reason) {
+  const c = fomoCoin;
+  c.over = true;
+  c.reason = reason;
+  if (fomoPos) {
+    fomoWallet += fomoPos.amount * (fomoPrice() / fomoPos.entry);
+    fomoPos = null;
+  }
+  clearInterval(fomoTimer);
+  fomoTimer = null;
+  fomoRenderHud();
+  fomoDraw();
+  setTimeout(() => {
+    if (fomoRound >= FOMO_ROUNDS) {
+      fomoRunOver = true;
+      recordBest('fomo', Math.round(fomoWallet), $('fomoBest'));
+      $('fomoAction').textContent = 'New run';
+      $('fomoPos').innerHTML = 'Run over - you walked away with <b>' + fomoMoney(fomoWallet) + '</b>';
+    } else {
+      fomoStartRound();
+    }
+  }, 1600);
+}
+
+function fomoStartRound() {
+  fomoRound++;
+  $('fomoRound').textContent = fomoRound;
+  fomoNewCoin();
+  clearInterval(fomoTimer);
+  fomoTimer = setInterval(fomoTick, 100);
+}
+
+function fomoNewRun() {
+  clearInterval(fomoTimer);
+  fomoTimer = null;
+  fomoWallet = 1000;
+  fomoRound = 0;
+  fomoRunOver = false;
+  showBest('fomo', $('fomoBest'));
+  fomoStartRound();
+}
+
+function fomoRenderHud() {
+  const c = fomoCoin;
+  if (!c) return;
+  const mult = fomoPrice() / c.prices[0];
+  const multEl = $('fomoMult');
+  multEl.textContent = mult.toFixed(2) + 'x';
+  multEl.classList.toggle('down', mult < 1);
+  $('fomoHype').style.transform = 'scaleX(' + c.hype + ')';
+  $('fomoWallet').textContent = fomoMoney(fomoWallet + (fomoPos ? fomoPos.amount * (fomoPrice() / fomoPos.entry) : 0));
+  $('fomoStakes').classList.toggle('hidden', !!fomoPos);
+  const action = $('fomoAction');
+  if (fomoRunOver) action.textContent = 'New run';
+  else if (c.over) action.textContent = c.reason === 'rug' ? 'Rugged' : 'Next coin';
+  else action.textContent = fomoPos ? 'Cash out' : 'Ape in';
+  action.disabled = c.over && !fomoRunOver;
+
+  const pos = $('fomoPos');
+  if (fomoRunOver) return;
+  if (c.over) {
+    pos.innerHTML = c.reason === 'rug'
+      ? 'Dev pulled the liquidity at <b>' + mult.toFixed(2) + 'x</b>'
+      : 'It fizzled out at <b>' + mult.toFixed(2) + 'x</b>';
+  } else if (fomoPos) {
+    const value = fomoPos.amount * (fomoPrice() / fomoPos.entry);
+    const pnl = value - fomoPos.amount;
+    pos.innerHTML = 'Holding <b>' + fomoMoney(fomoPos.amount) + '</b> from ' +
+      (fomoPos.entry / c.prices[0]).toFixed(2) + 'x - now worth <b class="' + (pnl >= 0 ? 'gain' : 'loss') + '">' +
+      fomoMoney(value) + '</b>';
+  } else if (fomoSoldAt) {
+    const since = fomoPrice() / fomoSoldAt;
+    pos.innerHTML = since > 1.15
+      ? 'You are out. It is up another <b class="loss">' + ((since - 1) * 100).toFixed(0) + '%</b> since you sold'
+      : 'You are out at ' + (fomoSoldAt / c.prices[0]).toFixed(2) + 'x';
+  } else {
+    pos.textContent = 'Flat - pick a stake and ape in';
+  }
+}
+
+function fomoDraw() {
+  const c = fomoCoin;
+  fomoCtx.fillStyle = '#0d1321';
+  fomoCtx.fillRect(0, 0, FOMO_W, FOMO_H);
+  if (!c) return;
+  const p = c.prices;
+  const lo = Math.min(...p), hi = Math.max(...p);
+  const span = (hi - lo) || hi * 0.1;
+  const X = (i) => (i / Math.max(60, p.length - 1)) * (FOMO_W - 8) + 4;
+  const Y = (v) => FOMO_H - 10 - ((v - lo) / span) * (FOMO_H - 28);
+  const up = p[p.length - 1] >= p[0];
+  const col = c.reason === 'rug' ? '#f2557a' : (up ? '#4ad37a' : '#f2557a');
+
+  if (fomoPos) {
+    fomoCtx.strokeStyle = 'rgba(232,163,61,0.8)';
+    fomoCtx.setLineDash([3, 4]);
+    fomoCtx.beginPath();
+    fomoCtx.moveTo(0, Y(fomoPos.entry));
+    fomoCtx.lineTo(FOMO_W, Y(fomoPos.entry));
+    fomoCtx.stroke();
+    fomoCtx.setLineDash([]);
+  }
+
+  fomoCtx.beginPath();
+  p.forEach((v, i) => { i ? fomoCtx.lineTo(X(i), Y(v)) : fomoCtx.moveTo(X(i), Y(v)); });
+  fomoCtx.lineTo(X(p.length - 1), FOMO_H);
+  fomoCtx.lineTo(X(0), FOMO_H);
+  fomoCtx.closePath();
+  fomoCtx.fillStyle = col === '#4ad37a' ? 'rgba(74,211,122,0.14)' : 'rgba(242,85,122,0.14)';
+  fomoCtx.fill();
+
+  fomoCtx.beginPath();
+  p.forEach((v, i) => { i ? fomoCtx.lineTo(X(i), Y(v)) : fomoCtx.moveTo(X(i), Y(v)); });
+  fomoCtx.strokeStyle = col;
+  fomoCtx.lineWidth = 2;
+  fomoCtx.stroke();
+
+  fomoCtx.beginPath();
+  fomoCtx.arc(X(p.length - 1), Y(p[p.length - 1]), 3.5, 0, Math.PI * 2);
+  fomoCtx.fillStyle = col;
+  fomoCtx.fill();
+
+  if (c.over) {
+    fomoCtx.fillStyle = 'rgba(13,19,33,0.74)';
+    fomoCtx.fillRect(0, 0, FOMO_W, FOMO_H);
+    fomoCtx.fillStyle = '#eaf2f5';
+    fomoCtx.font = '20px sans-serif';
+    fomoCtx.textAlign = 'center';
+    fomoCtx.fillText(c.reason === 'rug' ? 'RUGGED' : 'It fizzled out', FOMO_W / 2, FOMO_H / 2);
+  }
+}
+
+function fomoAct() {
+  if (fomoRunOver) return fomoNewRun();
+  if (!fomoCoin || fomoCoin.over) return;
+  fomoPos ? fomoSell() : fomoBuy();
+}
+
+$('fomoAction').addEventListener('click', fomoAct);
+$('fomoRestart').addEventListener('click', fomoNewRun);
+$('fomoCanvas').addEventListener('click', fomoAct);
+document.querySelectorAll('[data-stake]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-stake]').forEach(b => b.classList.toggle('on', b === btn));
+    fomoStake = Number(btn.dataset.stake);
+  });
+});
+
+registerGame('fomo', {
+  start() {
+    showBest('fomo', $('fomoBest'));
+    if (!fomoCoin || fomoRunOver) fomoNewRun();
+    else if (!fomoTimer && !fomoCoin.over) fomoTimer = setInterval(fomoTick, 100);
+  },
+  stop() { clearInterval(fomoTimer); fomoTimer = null; },
+  keydown(e) {
+    if (e.key === ' ') { fomoAct(); return true; }
     return false;
   }
 });
