@@ -315,6 +315,30 @@
   .br-modes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 12px; }
 
 
+
+  /* Local AI */
+  .ai-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .ai-stat { background: var(--arcade-bg); border-radius: 10px; padding: 8px 10px; }
+  .ai-stat span { display: block; font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--arcade-text-dim); }
+  .ai-stat b { font-family: var(--mono); font-size: 17px; font-variant-numeric: tabular-nums; }
+  #aiCanvas { max-width: 520px; }
+  #aiChart { max-width: 520px; height: 72px; margin-top: 8px; }
+  .ai-speeds { display: flex; gap: 8px; justify-content: center; margin: 12px 0; flex-wrap: wrap; }
+  .ai-brain { max-width: 520px; margin: 14px auto 0; }
+  .ai-brain summary { cursor: pointer; font-size: 13px; color: var(--arcade-text-dim); padding: 8px 0; }
+  .ai-brain summary:hover { color: var(--arcade-accent); }
+  .ai-field { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .ai-field input, .ai-field textarea {
+    flex: 1 1 180px; min-width: 0; background: var(--arcade-bg); border: 1px solid var(--arcade-panel-2);
+    border-radius: 8px; color: var(--arcade-text); font-family: var(--mono); font-size: 13px; padding: 8px 10px;
+  }
+  .ai-field textarea { flex-basis: 100%; resize: vertical; min-height: 56px; }
+  .ai-out {
+    background: var(--arcade-bg); border-radius: 10px; padding: 10px 12px; margin-top: 10px;
+    font-size: 13px; line-height: 1.55; white-space: pre-wrap; max-height: 220px; overflow-y: auto;
+  }
+  .ai-out.err { color: var(--arcade-accent-2); }
+
   /* FOMO */
   .fomo-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
   .fomo-ticker { display: flex; align-items: baseline; gap: 10px; }
@@ -527,6 +551,7 @@
           <button class="tab-btn headline active" data-game="br">🪂 Battle Royale</button>
           <button class="tab-btn" data-game="market">📈 Market</button>
           <button class="tab-btn" data-game="fomo">😱 FOMO</button>
+          <button class="tab-btn" data-game="ai">🧠 Local AI</button>
           <button class="tab-btn" data-game="snake">🐍 Snake</button>
           <button class="tab-btn" data-game="tetris">🟦 Stacker</button>
           <button class="tab-btn" data-game="pong">🏓 Pong</button>
@@ -672,6 +697,46 @@
         <button class="primary-btn" id="fomoAction">Ape in</button>
         <ul class="fomo-chat" id="fomoChat"></ul>
         <p class="hint"><kbd>Space</kbd> or tap to ape in, then again to cash out. Every coin rugs sooner or later - the only question is whether you are still holding. Play money.</p>
+      </div>
+
+      <!-- Local AI -->
+      <div class="game-panel hidden" id="panel-ai" data-panel="ai">
+        <div class="game-status">
+          <span id="aiStatus">A neural net learning to fly, from scratch, in this page</span>
+          <button class="ghost-btn" id="aiRestart">Start over</button>
+        </div>
+        <div class="ai-stats">
+          <div class="ai-stat"><span>Generation</span><b id="aiGen">1</b></div>
+          <div class="ai-stat"><span>Alive</span><b id="aiAlive">50</b></div>
+          <div class="ai-stat"><span>Score</span><b id="aiScore">0</b></div>
+          <div class="ai-stat"><span>Best ever</span><b id="aiBest">0</b></div>
+        </div>
+        <canvas class="game-canvas" id="aiCanvas" width="520" height="260"></canvas>
+        <canvas class="game-canvas" id="aiChart" width="520" height="72"></canvas>
+        <div class="ai-speeds">
+          <button class="ghost-btn on" data-ai-speed="1">1x</button>
+          <button class="ghost-btn" data-ai-speed="5">5x</button>
+          <button class="ghost-btn" data-ai-speed="25">25x fast-forward</button>
+        </div>
+        <p class="hint">
+          50 birds, each with its own 4&#8209;6&#8209;1 network: inputs are height, fall speed, distance to the
+          next pipe and the gap offset. Nobody is taught the rules. Every generation the eight best
+          survive and their weights are copied with random noise, so it gets better by selection alone.
+          Give it ten generations at 25x.
+        </p>
+        <details class="ai-brain">
+          <summary>Have a model running on your machine? Connect it.</summary>
+          <div class="ai-field">
+            <input id="aiUrl" type="text" spellcheck="false" value="http://localhost:11434/api/generate">
+            <input id="aiModel" type="text" spellcheck="false" value="llama3.2">
+          </div>
+          <div class="ai-field">
+            <textarea id="aiPrompt" spellcheck="false">Explain what a neural network is, in two sentences.</textarea>
+          </div>
+          <button class="primary-btn" id="aiSend">Send</button>
+          <div class="ai-out" id="aiOut">Ollama or LM Studio, on this computer. Only works when you open this file
+locally - start Ollama with OLLAMA_ORIGINS=* so the page is allowed to talk to it.</div>
+        </details>
       </div>
 
       <!-- Snake -->
@@ -3447,6 +3512,234 @@ registerGame('fomo', {
     if (e.key === ' ') { fomoAct(); return true; }
     return false;
   }
+});
+
+/* ==================================================================
+   LOCAL AI — a neural net evolves until it can fly. No weights, no
+   server, no network: the whole thing is trained in this tab.
+================================================================== */
+const aiCanvas = $('aiCanvas'), aiCtx = aiCanvas.getContext('2d');
+const aiChart = $('aiChart'), aiChartCtx = aiChart.getContext('2d');
+const AI_W = aiCanvas.width, AI_H = aiCanvas.height;
+const AI_POP = 50, AI_ELITE = 8, AI_HIDDEN = 6, AI_INPUTS = 4;
+const AI_GRAV = 0.38, AI_FLAP = -6.2, AI_SPEED = 2.6, AI_GAP = 86, AI_SPACING = 170;
+const AI_X = 90, AI_R = 8;
+
+let aiPop = [], aiPipes = [], aiGen = 1, aiScore = 0, aiBest = 0, aiHistory = [];
+let aiRaf = null, aiTurbo = 1;
+
+const aiRand = () => Math.random() * 2 - 1;
+function aiGauss() {
+  let u = 0, v = 0;
+  while (!u) u = Math.random();
+  while (!v) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function aiNewBrain() {
+  return {
+    w1: Array.from({ length: AI_INPUTS * AI_HIDDEN }, aiRand),
+    b1: Array.from({ length: AI_HIDDEN }, aiRand),
+    w2: Array.from({ length: AI_HIDDEN }, aiRand),
+    b2: aiRand()
+  };
+}
+
+function aiMutate(brain, rate) {
+  const jitter = (arr) => arr.map(w => w + aiGauss() * rate);
+  return { w1: jitter(brain.w1), b1: jitter(brain.b1), w2: jitter(brain.w2), b2: brain.b2 + aiGauss() * rate };
+}
+
+function aiThink(brain, inputs) {
+  let sum = brain.b2;
+  for (let h = 0; h < AI_HIDDEN; h++) {
+    let acc = brain.b1[h];
+    for (let i = 0; i < AI_INPUTS; i++) acc += inputs[i] * brain.w1[h * AI_INPUTS + i];
+    sum += Math.tanh(acc) * brain.w2[h];
+  }
+  return 1 / (1 + Math.exp(-sum)) > 0.5;
+}
+
+function aiBird(brain) {
+  return { y: AI_H / 2, v: 0, alive: true, fitness: 0, passed: 0, brain };
+}
+
+function aiResetWorld() {
+  aiPipes = [];
+  for (let i = 0; i < 4; i++) aiPipes.push(aiNewPipe(AI_W + i * AI_SPACING));
+  aiScore = 0;
+  aiPop.forEach(b => { b.y = AI_H / 2; b.v = 0; b.alive = true; b.fitness = 0; b.passed = 0; });
+}
+
+function aiNewPipe(x) {
+  return { x, top: 24 + Math.random() * (AI_H - AI_GAP - 48), scored: false };
+}
+
+function aiStartOver() {
+  aiPop = Array.from({ length: AI_POP }, () => aiBird(aiNewBrain()));
+  aiGen = 1;
+  aiBest = 0;
+  aiHistory = [];
+  aiResetWorld();
+  aiRenderStats();
+  aiDrawChart();
+}
+
+function aiNextPipeFor(bird) {
+  for (const p of aiPipes) if (p.x + 34 > AI_X - AI_R) return p;
+  return aiPipes[0];
+}
+
+function aiStep() {
+  const alive = aiPop.filter(b => b.alive);
+  if (!alive.length) return aiEvolve();
+
+  aiPipes.forEach(p => { p.x -= AI_SPEED; });
+  if (aiPipes[0].x < -40) {
+    aiPipes.shift();
+    aiPipes.push(aiNewPipe(aiPipes[aiPipes.length - 1].x + AI_SPACING));
+  }
+
+  for (const bird of alive) {
+    const p = aiNextPipeFor(bird);
+    const inputs = [
+      bird.y / AI_H,
+      bird.v / 10,
+      (p.x - AI_X) / AI_W,
+      (p.top + AI_GAP / 2 - bird.y) / AI_H
+    ];
+    if (aiThink(bird.brain, inputs)) bird.v = AI_FLAP;
+    bird.v += AI_GRAV;
+    bird.y += bird.v;
+    bird.fitness++;
+
+    const overlapX = AI_X + AI_R > p.x && AI_X - AI_R < p.x + 34;
+    if (overlapX && (bird.y - AI_R < p.top || bird.y + AI_R > p.top + AI_GAP)) bird.alive = false;
+    if (bird.y > AI_H - AI_R || bird.y < AI_R) bird.alive = false;
+  }
+  /* A pipe counts once, for every bird still flying when it goes by. */
+  for (const p of aiPipes) {
+    if (!p.scored && p.x + 34 < AI_X - AI_R) {
+      p.scored = true;
+      for (const bird of aiPop) if (bird.alive) { bird.passed++; bird.fitness += 120; }
+    }
+  }
+  aiScore = Math.max(...aiPop.map(b => b.passed));
+  if (aiScore > aiBest) aiBest = aiScore;
+}
+
+function aiEvolve() {
+  const ranked = aiPop.slice().sort((a, b) => b.fitness - a.fitness);
+  aiHistory.push(aiScore);
+  if (aiHistory.length > 60) aiHistory.shift();
+  recordBest('localai', aiBest, null);
+  const elite = ranked.slice(0, AI_ELITE);
+  const next = elite.map(b => aiBird(b.brain));
+  const rate = aiScore > 8 ? 0.1 : 0.35;
+  while (next.length < AI_POP) {
+    const parent = elite[Math.floor(Math.random() * elite.length)];
+    next.push(aiBird(aiMutate(parent.brain, rate)));
+  }
+  aiPop = next;
+  aiGen++;
+  aiResetWorld();
+  aiDrawChart();
+}
+
+function aiRenderStats() {
+  $('aiGen').textContent = aiGen;
+  $('aiAlive').textContent = aiPop.filter(b => b.alive).length;
+  $('aiScore').textContent = aiScore;
+  $('aiBest').textContent = aiBest;
+}
+
+function aiDraw() {
+  aiCtx.fillStyle = '#0d1321';
+  aiCtx.fillRect(0, 0, AI_W, AI_H);
+  aiCtx.fillStyle = '#1e2740';
+  aiPipes.forEach(p => {
+    aiCtx.fillRect(p.x, 0, 34, p.top);
+    aiCtx.fillRect(p.x, p.top + AI_GAP, 34, AI_H - p.top - AI_GAP);
+  });
+  const alive = aiPop.filter(b => b.alive);
+  const leader = alive.slice().sort((a, b) => b.fitness - a.fitness)[0];
+  alive.forEach(b => {
+    aiCtx.globalAlpha = b === leader ? 1 : 0.28;
+    aiCtx.fillStyle = b === leader ? '#e8a33d' : '#57e1c4';
+    aiCtx.beginPath();
+    aiCtx.arc(AI_X, b.y, AI_R, 0, Math.PI * 2);
+    aiCtx.fill();
+  });
+  aiCtx.globalAlpha = 1;
+  aiCtx.fillStyle = '#7f8bab';
+  aiCtx.font = '11px ui-monospace, monospace';
+  aiCtx.fillText('gen ' + aiGen + ' · ' + alive.length + ' alive', 8, 16);
+}
+
+function aiDrawChart() {
+  aiChartCtx.fillStyle = '#0d1321';
+  aiChartCtx.fillRect(0, 0, aiChart.width, aiChart.height);
+  aiChartCtx.fillStyle = '#7f8bab';
+  aiChartCtx.font = '10px ui-monospace, monospace';
+  aiChartCtx.fillText('pipes cleared per generation', 8, 12);
+  if (!aiHistory.length) return;
+  const top = Math.max(4, ...aiHistory);
+  const bw = Math.max(3, Math.min(14, (aiChart.width - 16) / aiHistory.length - 2));
+  aiHistory.forEach((v, i) => {
+    const h = (v / top) * (aiChart.height - 24);
+    aiChartCtx.fillStyle = v === top ? '#e8a33d' : '#57e1c4';
+    aiChartCtx.fillRect(8 + i * (bw + 2), aiChart.height - 6 - h, bw, h);
+  });
+}
+
+function aiLoop() {
+  for (let i = 0; i < aiTurbo; i++) aiStep();
+  aiDraw();
+  aiRenderStats();
+  aiRaf = requestAnimationFrame(aiLoop);
+}
+
+document.querySelectorAll('[data-ai-speed]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-ai-speed]').forEach(b => b.classList.toggle('on', b === btn));
+    aiTurbo = Number(btn.dataset.aiSpeed);
+  });
+});
+$('aiRestart').addEventListener('click', aiStartOver);
+
+/* Optional: talk to a model running on this machine (Ollama, LM Studio). */
+$('aiSend').addEventListener('click', async () => {
+  const out = $('aiOut');
+  out.classList.remove('err');
+  out.textContent = 'Asking ' + $('aiModel').value + '…';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  try {
+    const res = await fetch($('aiUrl').value, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: $('aiModel').value, prompt: $('aiPrompt').value, stream: false }),
+      signal: controller.signal
+    });
+    if (!res.ok) throw new Error('the server answered ' + res.status);
+    const data = await res.json();
+    out.textContent = data.response || data.choices?.[0]?.text || JSON.stringify(data, null, 2);
+  } catch (err) {
+    out.classList.add('err');
+    out.textContent = 'No answer from ' + $('aiUrl').value + ' (' + err.message + ').\n\n' +
+      'This only works on your own computer, with the model already running. Published online, the page ' +
+      'is not allowed to reach localhost at all. Locally, start Ollama as:  OLLAMA_ORIGINS=* ollama serve';
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+registerGame('ai', {
+  start() {
+    if (!aiPop.length) aiStartOver();
+    if (!aiRaf) aiRaf = requestAnimationFrame(aiLoop);
+  },
+  stop() { if (aiRaf) cancelAnimationFrame(aiRaf); aiRaf = null; }
 });
 
 render();
