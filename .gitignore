@@ -12,3 +12,8 @@ keypair.json
 
 # Runtime state
 data/
+
+# Claude Mini Local
+claude-mini-local/.venv/
+claude-mini-local/out/
+__pycache__/
