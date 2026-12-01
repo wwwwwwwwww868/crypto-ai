@@ -103,7 +103,7 @@ body.touch #toast{bottom:auto;top:110px}
   </div>
 </div>
 <script>
-// A working calculator. Pressing "1" opens the game; the ` key hides it again.
+// A working calculator. Pressing "2" opens the game; the ` key hides it again.
 (function () {
   window.__locked = true;
   var cur = '0', prev = null, op = null, fresh = false;
@@ -114,7 +114,7 @@ body.touch #toast{bottom:auto;top:110px}
     document.querySelectorAll('.ck.o').forEach(function (b) { b.classList.toggle('on', b.dataset.c === op && fresh); }); }
   function calc(a, b, o) { a = parseFloat(a); b = parseFloat(b); return o === '+' ? a + b : o === '-' ? a - b : o === '*' ? a * b : o === '/' ? (b === 0 ? NaN : a / b) : b; }
   function press(c) {
-    if (c === '1') { if (window.__unlock) window.__unlock(); return; }
+    if (c === '2') { if (window.__unlock) window.__unlock(); return; }
     if (/^[0-9]$/.test(c)) { if (fresh || cur === '0') cur = c; else if (cur.length < 12) cur += c; fresh = false; }
     else if (c === '.') { if (fresh) { cur = '0.'; fresh = false; } else if (cur.indexOf('.') < 0) cur += '.'; }
     else if (c === 'C') { cur = '0'; prev = null; op = null; fresh = false; }
@@ -1375,7 +1375,7 @@ let selLevel = clamp(+store.get('sel', 0) || 0, 0, LEVELS.length - 1); if (!isUn
 // ---------------- input ----------------
 const keys = { left: 0, right: 0, up: 0, down: 0, jump: 0, grab: 0, rocket: 0 };
 const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'jump', ShiftLeft: 'grab', ShiftRight: 'grab', KeyK: 'grab', KeyJ: 'grab', KeyR: 'rocket', KeyF: 'rocket' };
-// calculator disguise: "1" opens the game (straight into surfing); ` hides it again
+// calculator disguise: "2" opens the game (straight into surfing); ` hides it again
 let unlockedOnce = false;
 window.__unlock = function () {
   window.__locked = false;
