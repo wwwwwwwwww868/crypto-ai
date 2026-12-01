@@ -126,6 +126,8 @@ const LOOK = {
   noon: { fog: 0.0026, haze: 0xd3e3f2, top: 0x245fb8, sun: 0xffffff, sunI: 2.1, sunDir: [-0.35, 0.8, 0.48], hemi: 0.55, hemiSky: 0xa4c6ee, cloud: 0.3, snow: 0.1, wind: 0.2, exposure: 1.0, mtn: 0xffffff },
   storm: { fog: 0.0095, haze: 0xc5cdd6, top: 0x8a98a8, sun: 0xe6ecf5, sunI: 0.55, sunDir: [0.3, 0.8, 0.5], hemi: 1.05, hemiSky: 0xd0d9e4, cloud: 0.98, snow: 1.0, wind: 2.6, exposure: 1.1, mtn: 0xaab4c0 },
   summer: { fog: 0.0022, haze: 0xd6e9f7, top: 0x2a7fd6, sun: 0xfff1d6, sunI: 2.2, sunDir: [-0.4, 0.75, 0.5], hemi: 0.75, hemiSky: 0xb6d6f5, cloud: 0.35, snow: 0, wind: 0.2, exposure: 1.0, mtn: 0xd8e6cf },
+  tropical: { fog: 0.0016, haze: 0xbfe6f5, top: 0x1a78dc, sun: 0xfff4e0, sunI: 2.3, sunDir: [-0.3, 0.6, 0.7], hemi: 0.85, hemiSky: 0xbfe3ff, cloud: 0.25, snow: 0, wind: 0.5, exposure: 1.0, mtn: 0x8fbf8a },
+  canyon: { fog: 0.0026, haze: 0xf0caa2, top: 0x3c78c8, sun: 0xffe2bd, sunI: 2.2, sunDir: [0.45, 0.5, 0.72], hemi: 0.7, hemiSky: 0xd8c3a8, cloud: 0.15, snow: 0, wind: 0.3, exposure: 1.0, mtn: 0xd98a5a },
   sunset: { fog: 0.0034, haze: 0xf3cdb0, top: 0x334b8c, sun: 0xffb36b, sunI: 2.0, sunDir: [0.18, 0.2, 0.96], hemi: 0.5, hemiSky: 0xc9b6d8, cloud: 0.4, snow: 0.08, wind: 0.3, exposure: 1.0, mtn: 0xffd9c4 }
 };
 const LEVELS = [
@@ -138,6 +140,12 @@ const LEVELS = [
   Object.assign({ type: 'bigair', bonus: true, surface: 'concrete', mu: 0.03, pads: true, name: 'Mega Ramp Park', sub: 'BONUS · concrete mega ramp, boosts & trampolines', len: 760, slope: 0, kH: [0, 0], piste: 30, trees: 0.7, target: 9000, xr: 130, tip: 'Boost pads on the in-run, trampolines on the runout!' }, LOOK.summer),
   Object.assign({ type: 'run', bonus: true, surface: 'water', mu: 0.022, pads: true, waves: true, name: 'Wave River', sub: 'BONUS · surf a giant downhill river of swells', len: 1200, slope: 0.2, kH: [2.4, 3.8], piste: 22, trees: 0.9, target: 12000, xr: 130, tip: 'Ride the swells, hit the floating kickers — surf it!' }, LOOK.summer)
 ];
+LEVELS.push(
+  Object.assign({ type: 'wave', bonus: true, surface: 'water', wallSurf: 'water', mu: 0.02, name: 'Big Wave Ocean', sub: 'Surf a giant peeling wave · aerials off the lip, get tubed', len: 700, slope: 0.1, kH: [0, 0], piste: 60, trees: 0, target: 6000, xr: 90, fine: 14, fineDX: 0.35, pf: 0, pr: 5.8, noMtn: true, tip: 'Carve up the wave face, launch off the lip, ride the tube!' }, LOOK.tropical),
+  Object.assign({ type: 'lake', bonus: true, surface: 'water', mu: 0.02, tow: true, name: 'Glass Lake', sub: 'Towed by the boat · cut the wake for air', len: 1100, slope: 0, kH: [1.3, 2.1], piste: 26, trees: 1, target: 6000, xr: 130, tip: 'The boat tows you — carve across the wake to launch!' }, LOOK.summer),
+  Object.assign({ type: 'park', bonus: true, surface: 'concrete', mu: 0.03, pads: true, name: 'Skatepark', sub: 'Quarterpipes, funboxes, boosts & trampolines', len: 650, slope: 0.09, kH: [0, 0], piste: 13, trees: 0.6, target: 7000, xr: 90, fine: 16, fineDX: 0.3, pf: 9.5, pr: 3.4, tip: 'Funboxes down the middle, quarterpipes on the sides!' }, LOOK.summer),
+  Object.assign({ type: 'road', bonus: true, surface: 'asphalt', mu: 0.03, pads: true, wallColor: [0.6, 0.33, 0.2], name: 'Canyon Road', sub: 'Bomb a twisty canyon road · ramps & boosts', len: 1500, slope: 0.15, kH: [1.3, 2.0], piste: 6, trees: 0.25, target: 6000, xr: 130, tip: 'Tuck the straights, carve the bends, hit the ramps!' }, LOOK.canyon)
+);
 for (const L of LEVELS) { L.surface = L.surface || 'snow'; L.mu = L.mu || 0.045; }
 const isUnlocked = (i) => i < unlocked || !!LEVELS[i].bonus;
 let LV = LEVELS[0], levelIdx = 0;
@@ -161,7 +169,10 @@ function rng(s) { return function () { s |= 0; s = (s + 0x6D2B79F5) | 0; let t =
 // ---------------- terrain ----------------
 const CHUNK = 120, KICK_OFF = 72, LAND_DROP = 7.5;
 function centerX(z) {
-  if (LV.type === 'pipe' || LV.type === 'bigair') return 0;
+  const t = LV.type;
+  if (t === 'pipe' || t === 'bigair' || t === 'wave' || t === 'park') return 0;
+  if (t === 'road') return 40 * Math.sin(z * 0.006) + 14 * Math.sin(z * 0.017 + 1.0);
+  if (t === 'lake') return 8 * Math.sin(z * 0.004);
   return 22 * Math.sin(z * 0.0045) + 9 * Math.sin(z * 0.011 + 1.3);
 }
 function sideWalls(x, z, c) {
@@ -182,8 +193,8 @@ function getKick(k) {
     const train = LV.type === 'train' && k >= 2 && k % 2 === 0;
     const H = train ? 4.6 : LV.kH[0] + size * (LV.kH[1] - LV.kH[0]);
     const z0 = k * CHUNK + KICK_OFF;
-    const on = (LV.type === 'run' || LV.type === 'train') && k >= 1 && z0 < LV.len - 70;
-    K = { k, z0, H, L: H * 2.9 + 4, w: 11 + r() * 3, x: centerX(z0), on, train: train && on, zt: z0 + 16, tx: centerX(z0 + 16), bed: 0, horn: false };
+    const on = (LV.type === 'run' || LV.type === 'train' || LV.type === 'road' || LV.type === 'lake') && k >= 1 && z0 < LV.len - 70;
+    K = { k, z0, H, L: H * 2.9 + 4, w: Math.min(11 + r() * 3, LV.type === 'road' ? LV.piste * 2 : LV.type === 'lake' ? 6 : 99), x: centerX(z0), on, train: train && on, zt: z0 + 16, tx: centerX(z0 + 16), bed: 0, horn: false };
     kickCache.set(k, K);
     if (K.train) K.bed = runH(K.tx, K.zt);
   }
@@ -226,7 +237,16 @@ function trainH(x, z) {
   return h;
 }
 // halfpipe: flat bottom, quarter-circle walls, decks
-const PF = 5, PR = 6.5, PLIP = PR * 0.985, PTOP = PR - Math.sqrt(PR * PR - PLIP * PLIP), PDECK = 6;
+let PF = 5, PR = 6.5, PLIP = PR * 0.985, PTOP = PR - Math.sqrt(PR * PR - PLIP * PLIP);
+const PDECK = 6;
+function setPipeDims(L) { PF = L.pf !== undefined ? L.pf : 5; PR = L.pr || 6.5; PLIP = PR * 0.985; PTOP = PR - Math.sqrt(PR * PR - PLIP * PLIP); }
+const hasWalls = () => LV.type === 'pipe' || LV.type === 'park' || LV.type === 'wave';
+// which wall (if any) a launch at x happens from: +1 / -1
+function wallSide(x) {
+  if (LV.type === 'wave') return x > PR * 0.5 ? 1 : 0;
+  if (LV.type === 'pipe' || LV.type === 'park') return Math.abs(x) > PF + PR * 0.55 ? Math.sign(x) : 0;
+  return 0;
+}
 function pipeH(x, z) {
   let h = -z * LV.slope;
   const ad = Math.abs(x), d = ad - PF;
@@ -251,9 +271,52 @@ function baBase(z) {
 }
 function bigAirH(x, z) { return baBase(z) + sideWalls(x, z, 0) + kickRamp(BIG, x, z); }
 
+// ocean: one giant wave face rising to a lip on the right, open ocean on the left
+function waveH(x, z) {
+  const rip = x > -1 ? Math.max(0, 1 - (x + 1) / 1.5) : 1; // glassy face, choppy ocean
+  let h = -z * LV.slope + (0.25 * Math.sin(z * 0.09 + x * 0.05) + 0.2 * Math.sin(z * 0.031 - x * 0.12)) * rip;
+  if (x > 0) {
+    if (x < PLIP) h += PR - Math.sqrt(PR * PR - x * x);
+    else { const b = x - PLIP; h += PTOP * Math.max(0, 1 - b / 22) + Math.sin(b * 0.4) * 0.2 * Math.max(0, 1 - b / 22); }
+  }
+  h += 0.35 * Math.sin(x * 0.25 + z * 0.05) * rip;
+  return h;
+}
+// lake: flat water, the boat's wake as two rolling ridges, shores rising beyond
+function lakeH(x, z) {
+  const c = centerX(z), dx = x - c;
+  let h = 0.04 * Math.sin(x * 0.7 + z * 0.3) + 0.03 * Math.sin(z * 1.1 - x * 0.4);
+  h += 0.6 * Math.exp(-Math.pow((dx - 4.6) / 1.15, 2)) + 0.6 * Math.exp(-Math.pow((dx + 4.6) / 1.15, 2));
+  const P = LV.piste, ad = Math.abs(dx);
+  if (ad > P) { const e = ad - P; h += smooth(0, 6, e) * 0.6 + e * e * 0.012 + fbm(x * 0.035, z * 0.035) * smooth(0, 20, e) * 4; }
+  const k = Math.floor(z / CHUNK); if (k >= 1) h += kickRamp(getKick(k), x, z);
+  return h;
+}
+// skatepark: quarterpipes both sides, funboxes down the middle
+function parkH(x, z) {
+  let h = -z * LV.slope;
+  const ad = Math.abs(x), d = ad - PF;
+  if (d > 0) h += d < PLIP ? PR - Math.sqrt(PR * PR - d * d) : PTOP;
+  const e = ad - (PF + PLIP + 5);
+  if (e > 0) h += e * 0.3 + fbm(x * 0.04, z * 0.04) * smooth(0, 12, e) * 2;
+  if (z > 25) {
+    const zr = ((z - 25) % 45 + 45) % 45, m = 1 - smooth(3.2, 4.4, ad);
+    if (m > 0) {
+      const big = Math.floor((z - 25) / 45) % 2 === 1;
+      const H = big ? 1.6 : 1.2;
+      let f = 0;
+      if (zr < 5) f = H * Math.pow(zr / 5, 1.6); else if (zr < 10) f = H; else if (zr < 15) f = H * (1 - (zr - 10) / 5);
+      h += f * m;
+    }
+  }
+  return h;
+}
 function heightAt(x, z) {
   switch (LV.type) {
     case 'pipe': return pipeH(x, z);
+    case 'wave': return waveH(x, z);
+    case 'lake': return lakeH(x, z);
+    case 'park': return parkH(x, z);
     case 'bigair': return bigAirH(x, z);
     case 'train': return trainH(x, z);
     default: return runH(x, z);
@@ -271,12 +334,15 @@ function padsIn(k) {
     if (k === 5) L.push({ type: 'tramp', z: 655 }, { type: 'boost', z: 680 }, { type: 'tramp', z: 705 });
     if (k === 6) L.push({ type: 'tramp', z: 740 });
     const tx = { 655: 0, 705: -4, 740: 4 }; for (const p of L) p.x = p.type === 'tramp' ? tx[p.z] : 0;
+  } else if (LV.type === 'park') {
+    const r = rng(Math.imul(k + 77, 31337) + SEED);
+    for (let i = 0; i < 3; i++) { const zz = k * CHUNK + 20 + i * 40 + r() * 6; L.push({ type: i === 1 ? 'tramp' : 'boost', z: zz, x: (r() < 0.5 ? -1 : 1) * 6.5 }); }
   } else if (k >= 0) {
     const r = rng(Math.imul(k + 77, 31337) + SEED);
     L.push({ type: 'boost', z: k * CHUNK + 14 + r() * 30 });
     if (k >= 1) L.push({ type: 'tramp', z: k * CHUNK + 104 + r() * 8 });
     if (r() < 0.6) L.push({ type: 'boost', z: k * CHUNK + 56 - getKick(Math.max(1, k)).L - 6 });
-    for (const p of L) p.x = centerX(p.z) + (r() - 0.5) * (p.type === 'tramp' ? 10 : 6);
+    for (const p of L) p.x = centerX(p.z) + (r() - 0.5) * (p.type === 'tramp' ? 10 : 6) * (LV.type === 'road' ? 0.4 : 1);
   }
   L = L.filter((p) => p.z > 8 && p.z < LV.len - 10);
   for (const p of L) { p.y = heightAt(p.x, p.z); p.r = p.type === 'tramp' ? 1.7 : 1.9; p.cd = 0; }
@@ -285,7 +351,7 @@ function padsIn(k) {
 }
 function kickersIn(k) {
   if (LV.type === 'bigair') return BIG.z0 >= k * CHUNK && BIG.z0 < (k + 1) * CHUNK ? [BIG] : [];
-  if (LV.type === 'pipe' || k < 1) return [];
+  if (LV.type === 'pipe' || LV.type === 'wave' || LV.type === 'park' || k < 1) return [];
   const K = getKick(k); return K.on ? [K] : [];
 }
 const _n = new V3();
@@ -483,7 +549,7 @@ const copingMat = new THREE.MeshStandardMaterial({ color: 0x1660d0, roughness: 0
 const CAR_COLORS = [0xf2b134, 0x9c3b22, 0x1f5c99, 0x2f7a4b, 0x7c7f85, 0xc4502b, 0x234a6b, 0x8d2f2f];
 const TRAIN_N = 19, TRAIN_LOOP = 300, TRAIN_SPEED = 16;
 const GRASS = [0.3, 0.47, 0.2];
-const SURF = { dirt: [0.3, 0.2, 0.12], concrete: [0.55, 0.55, 0.54], water: [0.03, 0.24, 0.4] };
+const SURF = { asphalt: [0.15, 0.15, 0.16], dirt: [0.3, 0.2, 0.12], concrete: [0.17, 0.17, 0.18], water: [0.03, 0.24, 0.4] };
 function surfaceColor(piste, nn, shade, h, x, z, col, o) {
   if (LV.surface === 'snow') {
     col[o] = clamp(0.89 + piste * 0.06 + nn * 0.025 + shade * 0.1, 0, 1);
@@ -492,10 +558,15 @@ function surfaceColor(piste, nn, shade, h, x, z, col, o) {
   }
   const S0 = SURF[LV.surface];
   let a = S0[0], b = S0[1], c = S0[2];
-  if (LV.surface === 'water') { const foam = smooth(0.45, 0.75, Math.sin(z * 0.21 + Math.sin(x * 0.06) * 1.5)) * 0.55 + smooth(0.3, 0.5, nn) * 0.15; a = lerp(a, 0.85, foam * 0.6); b = lerp(b, 0.92, foam * 0.6); c = lerp(c, 0.95, foam * 0.6); }
+  if (LV.surface === 'water' && LV.type === 'wave') { const face = x > 0 && x < PLIP ? smooth(0, PLIP, x) : 0; a = lerp(a, 0.02, face); b = lerp(b, 0.36, face); c = lerp(c, 0.36, face); const fx = smooth(PLIP - 0.8, PLIP, x) * (1 - smooth(PLIP + 1, PLIP + 4, x)); const fm = Math.max(fx, smooth(0.5, 0.9, nn) * 0.25); a = lerp(a, 0.9, fm); b = lerp(b, 0.96, fm); c = lerp(c, 0.98, fm); }
+  else if (LV.surface === 'water' && LV.type === 'lake') { const dx = Math.abs(x - centerX(z)); const fm = Math.exp(-Math.pow((dx - 4.6) / 0.9, 2)) * 0.5; a = lerp(a, 0.9, fm); b = lerp(b, 0.96, fm); c = lerp(c, 0.98, fm); }
+  else if (LV.surface === 'water') { const foam = smooth(0.45, 0.75, Math.sin(z * 0.21 + Math.sin(x * 0.06) * 1.5)) * 0.55 + smooth(0.3, 0.5, nn) * 0.15; a = lerp(a, 0.85, foam * 0.6); b = lerp(b, 0.92, foam * 0.6); c = lerp(c, 0.95, foam * 0.6); }
   else { a += nn * 0.05; b += nn * 0.04; c += nn * 0.03; }
   const sand = LV.surface === 'water' ? 1 - Math.abs(piste - 0.25) * 4 : 0;
-  const g0 = GRASS[0] + nn * 0.06 + shade * 0.15, g1 = GRASS[1] + nn * 0.07 + shade * 0.15, g2 = GRASS[2] + nn * 0.03;
+  let G0 = GRASS;
+  if (LV.wallColor) G0 = LV.wallColor;
+  if (LV.wallSurf === 'water') { piste = 1; }
+  const g0 = G0[0] + nn * 0.06 + shade * 0.15, g1 = G0[1] + nn * 0.07 + shade * 0.15, g2 = G0[2] + nn * 0.03;
   col[o] = clamp(lerp(g0, a, piste) + Math.max(0, sand) * 0.35, 0, 1);
   col[o + 1] = clamp(lerp(g1, b, piste) + Math.max(0, sand) * 0.22, 0, 1);
   col[o + 2] = clamp(lerp(g2, c, piste), 0, 1);
@@ -511,6 +582,33 @@ const boostMat = new THREE.MeshBasicMaterial({ map: arrowTex, transparent: true,
 const trampRim = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4, metalness: 0.3 });
 const trampTop = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
 const boostGeo = new THREE.PlaneGeometry(3, 6); boostGeo.rotateX(-Math.PI / 2); boostGeo.rotateY(Math.PI);
+const foamMat = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.6 });
+const curlMat = new THREE.MeshStandardMaterial({ color: 0x1d8fb8, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
+const roadLineMat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const railMetal = new THREE.MeshStandardMaterial({ color: 0xb9c0c8, roughness: 0.35, metalness: 0.8 });
+const railPostGeo = new THREE.BoxGeometry(0.12, 0.8, 0.12); railPostGeo.translate(0, 0.4, 0);
+const railGeo = new THREE.BoxGeometry(0.06, 0.3, 1);
+const buoyGeo = new THREE.SphereGeometry(0.45, 12, 8);
+const buoyMat = new THREE.MeshStandardMaterial({ color: 0xff5a1f, roughness: 0.5 });
+// dashed yellow center line + white edge lines as a ribbon following the road
+function roadLinesGeo(z0) {
+  const pos = [], col = [];
+  const strip = (off, w, dash, r, g, b) => {
+    for (let z = z0; z < z0 + CHUNK; z += 1) {
+      if (dash && ((z % 6) + 6) % 6 >= 3) continue;
+      const za = z, zb = z + 1;
+      const pa = [centerX(za) + off, za], pb = [centerX(zb) + off, zb];
+      const ya = heightAt(pa[0], za) + 0.02, yb = heightAt(pb[0], zb) + 0.02;
+      const q = [[pa[0] - w, ya, za], [pa[0] + w, ya, za], [pb[0] - w, yb, zb], [pb[0] + w, yb, zb]];
+      for (const i of [0, 2, 1, 1, 2, 3]) { pos.push(...q[i]); col.push(r, g, b); }
+    }
+  };
+  strip(0, 0.07, true, 1, 0.78, 0.1);
+  for (const s of [-1, 1]) strip(s * (LV.piste - 0.35), 0.06, false, 0.95, 0.95, 0.95);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
 function columns() {
   const xs = []; let x = -LV.xr;
   while (x <= LV.xr + 1e-6) { xs.push(x); x += LV.fine && Math.abs(x) < LV.fine ? LV.fineDX : DX; }
@@ -589,14 +687,42 @@ function buildChunk(k) {
   fol.castShadow = true; fol.receiveShadow = true; trk.castShadow = true;
   group.add(fol, trk); inst.push(fol, trk);
 
-  if (LV.type === 'pipe') {
+  if (LV.type === 'wave') {
+    // foam along the lip and a translucent curling lip overhead
+    const zc = z0 + CHUNK / 2, ly = heightAt(PLIP, zc);
+    const fg = new THREE.BoxGeometry(1.4, 0.18, CHUNK); own.push(fg);
+    const foam = new THREE.Mesh(fg, foamMat); foam.position.set(PLIP + 0.3, ly + 0.05, zc); foam.rotation.x = Math.atan(LV.slope); group.add(foam);
+    const cg = new THREE.CylinderGeometry(2.4, 2.4, CHUNK, 24, 1, true, Math.PI * 1.0, Math.PI * 0.75); cg.rotateX(Math.PI / 2); own.push(cg);
+    const curl = new THREE.Mesh(cg, curlMat); curl.position.set(PLIP - 1.6, ly + 1.2, zc); curl.rotation.x = Math.atan(LV.slope); group.add(curl);
+  } else if (LV.type === 'road') {
+    // painted lines + guardrails following the road
+    const lines = new THREE.Mesh(roadLinesGeo(z0), roadLineMat); own.push(lines.geometry); group.add(lines);
+    const posts = [];
+    for (let z = z0; z < z0 + CHUNK; z += 4) { const c = centerX(z); for (const sgn of [-1, 1]) { const x = c + sgn * (P + 0.6); posts.push([x, heightAt(x, z), z, c, sgn]); } }
+    const pm = new THREE.InstancedMesh(railPostGeo, railMetal, posts.length), rm = new THREE.InstancedMesh(railGeo, railMetal, posts.length);
+    posts.forEach((pp, i) => {
+      _m4.makeTranslation(pp[0], pp[1], pp[2]); pm.setMatrixAt(i, _m4);
+      const z2 = pp[2] + 4, x2 = centerX(z2) + pp[4] * (P + 0.6), y2 = heightAt(x2, z2);
+      _p.set(x2 - pp[0], y2 - pp[1], z2 - pp[2]); const len = _p.length();
+      _q.setFromUnitVectors(_s.set(0, 0, 1), _p.normalize());
+      _m4.compose(_s.set(pp[0] + (x2 - pp[0]) / 2, pp[1] + 0.65 + (y2 - pp[1]) / 2, pp[2] + 2), _q, _p.set(1, 1, len)); rm.setMatrixAt(i, _m4);
+    });
+    pm.castShadow = true; rm.castShadow = true; group.add(pm, rm); inst.push(pm, rm);
+  } else if (LV.type === 'lake') {
+    // a few buoys along the wake
+    const bys = [];
+    for (let z = z0 + 10; z < z0 + CHUNK; z += 30) { const c = centerX(z); for (const sgn of [-1, 1]) bys.push([c + sgn * (LV.piste - 3), z]); }
+    const bm = new THREE.InstancedMesh(buoyGeo, buoyMat, bys.length);
+    bys.forEach((b, i) => { _m4.makeTranslation(b[0], heightAt(b[0], b[1]), b[1]); bm.setMatrixAt(i, _m4); });
+    group.add(bm); inst.push(bm);
+  } else if (LV.type === 'pipe' || LV.type === 'park') {
     // blue coping lines along both lips
     const cg = new THREE.BoxGeometry(0.25, 0.06, CHUNK); own.push(cg);
     for (const sgn of [-1, 1]) {
       const x = sgn * (PF + PLIP + 0.15), zc = z0 + CHUNK / 2;
       const m = new THREE.Mesh(cg, copingMat); m.position.set(x, heightAt(x, zc) + 0.03, zc); m.rotation.x = Math.atan(LV.slope); group.add(m);
     }
-  } else {
+  } else if (LV.surface === 'snow' || LV.surface === 'dirt') {
     // piste marker poles
     const poles = [];
     for (let z = z0 + 6; z < z0 + CHUNK; z += 18) {
@@ -661,7 +787,7 @@ function buildChunk(k) {
   }
   // finish banner
   if (LV.len >= z0 && LV.len < z0 + CHUNK) {
-    const fz = LV.len, fc = centerX(fz), w = (LV.type === 'pipe' ? (PF + PLIP) : P) * 2 + 2;
+    const fz = LV.len, fc = centerX(fz), w = (LV.type === 'pipe' || LV.type === 'park' ? (PF + PLIP) : LV.type === 'wave' ? 9 : P) * 2 + 2;
     const pg = new THREE.CylinderGeometry(0.18, 0.18, 6.5, 10); pg.translate(0, 3.25, 0); own.push(pg);
     for (const sgn of [-1, 1]) { const x = fc + sgn * w / 2; const m = new THREE.Mesh(pg, finishPoleMat); m.position.set(x, heightAt(x, fz), fz); m.castShadow = true; group.add(m); }
     const by = Math.max(heightAt(fc - w / 2, fz), heightAt(fc + w / 2, fz), heightAt(fc, fz)) + 5.6;
@@ -859,7 +985,7 @@ function poseSkier(crouch, tuck, grab, lean, armsUp) {
     const s = i ? 1 : -1;
     P.sh[i].set(P.chest.x + s * 0.2, P.chest.y - 0.04, P.chest.z - 0.02);
     if (grab > 0.01 && i === 1) P.hand[i].set(s * 0.2, 0.32 + (1 - grab) * 0.5, 0.25);
-    else if (tuck > 0.3) P.hand[i].set(s * 0.12, P.chest.y - 0.25, P.chest.z + 0.32);
+    else if (tuck > 0.3 || LV.tow) P.hand[i].set(s * 0.12, P.chest.y - 0.22, P.chest.z + 0.38);
     else P.hand[i].set(P.sh[i].x + s * (0.12 + armsUp * 0.35), P.sh[i].y - 0.3 + armsUp * 0.55, P.sh[i].z + 0.32 - armsUp * 0.2);
     P.el[i].addVectors(P.sh[i], P.hand[i]).multiplyScalar(0.5); P.el[i].x += s * 0.08; P.el[i].y -= 0.06;
     setLimb(uarms[i], P.sh[i], P.el[i]); setLimb(farms[i], P.el[i], P.hand[i]);
@@ -1027,6 +1153,8 @@ const VEH = {
   sled: { name: 'Snowmobile', icon: '🛷', kind: 'rider', group: 'sled', engine: 9, motor: true, track: 'sled', turn: 1.7, grip: 9, drag: 0.005, tuckDrag: 0.005, spin: 3.4, flip: 3.2, pop: 2.6, rotH: 0.7, cam: 8.5, hit: 0.6, cork: false, flipNames: ['Front Flip', 'Backflip'], dirs: ['Left ', 'Right '], grabs: ['Superman', 'Seat Grab', 'Superman Indian Air'], grabAnim: 'superman' },
   bike: { name: 'Snow bike', icon: '🏍️', kind: 'rider', group: 'bike', engine: 10, motor: true, track: 'bike', turn: 2.1, grip: 8, drag: 0.0045, tuckDrag: 0.0045, spin: 4.2, flip: 3.8, pop: 3.0, rotH: 0.8, cam: 7.5, hit: 0.3, cork: false, flipNames: ['Front Flip', 'Backflip'], dirs: ['Left ', 'Right '], grabs: ['Nac-Nac', 'Heel Clicker', 'Superman'], grabAnim: 'nac' }
 };
+const RIDE_MAPS = { ski: [0, 1, 2, 3, 4], board: [0, 1, 2, 3, 4], sled: [0, 1, 2, 3, 4], bike: [0, 1, 2, 3, 4], mtb: [5, 11, 6], skate: [10, 6], long: [11, 6], mtnboard: [5, 11], surf: [8, 7], wake: [9, 7], waterski: [9, 7], inline: [10, 11] };
+for (const id in RIDE_MAPS) VEH[id].maps = RIDE_MAPS[id];
 for (const id in VEH) { const v = VEH[id]; v.engine = v.engine || 0; v.rotH = v.rotH || 0.9; v.cam = v.cam || 6.2; v.hit = v.hit || 0; v.lift = v.lift || 0; }
 const VEH_ORDER = ['ski', 'board', 'sled', 'bike', 'mtb', 'skate', 'long', 'mtnboard', 'surf', 'wake', 'waterski', 'inline'];
 const RIDE_GROUPS = { sled: [sledGroup, sledRider], bike: [bikeGroup, bikeRider], mtb: [mtbGroup, mtbRider] };
@@ -1192,7 +1320,7 @@ addEventListener('keydown', (e) => {
   const k = KEYMAP[e.code];
   if (state === 'menu') {
     const n = parseInt(e.key, 10);
-    if (n >= 1 && n <= LEVELS.length) selectLevel(n - 1);
+    if (n >= 1 && n <= rideMaps().length) selectLevel(rideMaps()[n - 1]);
     if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); startGame(selLevel); }
     return;
   }
@@ -1226,19 +1354,45 @@ function applyLevel(L) {
   hemi.intensity = L.hemi; hemi.color.setHex(L.hemiSky);
   renderer.toneMappingExposure = L.exposure;
   mtnMat.color.setHex(L.mtn);
-  mountains.visible = L.fog < 0.007;
+  mountains.visible = L.fog < 0.007 && !L.noMtn;
+  setPipeDims(L);
+  boat.visible = !!L.tow; rope.visible = false;
   aGeo.setDrawRange(0, Math.round(AN * clamp(L.snow, 0, 1)));
   const surf = L.surface || 'snow';
-  terrainMat.roughness = { snow: 0.8, dirt: 0.97, concrete: 0.75, water: 0.12 }[surf];
+  terrainMat.roughness = { asphalt: 0.9, snow: 0.8, dirt: 0.97, concrete: 0.85, water: 0.32 }[surf];
   terrainMat.metalness = surf === 'water' ? 0.25 : 0;
-  terrainMat.bumpScale = { snow: 0.12, dirt: 0.25, concrete: 0.05, water: 0.04 }[surf];
-  sparkleU.value = surf === 'snow' || surf === 'water' ? 1 : 0;
-  spray.mat.color.setHex({ snow: 0xffffff, dirt: 0x8a6a4a, concrete: 0xd8d8d8, water: 0xe8f6ff }[surf]);
-  trkMesh.material.color.setHex({ snow: 0x9fb3cc, dirt: 0x3d2a1a, concrete: 0x333333, water: 0xffffff }[surf]);
+  terrainMat.bumpScale = { asphalt: 0.1, snow: 0.12, dirt: 0.25, concrete: 0.05, water: 0.04 }[surf];
+  sparkleU.value = surf === 'snow' ? 1 : surf === 'water' ? 0.35 : 0;
+  if (surf === 'asphalt') trkMesh.material.opacity = 0.12;
+  spray.mat.color.setHex({ asphalt: 0x777777, snow: 0xffffff, dirt: 0x8a6a4a, concrete: 0xd8d8d8, water: 0xe8f6ff }[surf]);
+  trkMesh.material.color.setHex({ asphalt: 0x111111, snow: 0x9fb3cc, dirt: 0x3d2a1a, concrete: 0x333333, water: 0xffffff }[surf]);
   trkMesh.material.opacity = surf === 'concrete' ? 0.15 : 0.4;
   ambientMat.size = L.snow > 0.5 ? 0.12 : 0.09;
 }
 
+
+// ---------------- tow boat (Glass Lake) ----------------
+const BOAT_SPEED = 14, ROPE = 18;
+let boatZ = 0;
+const boat = new THREE.Group(); scene.add(boat); boat.visible = false;
+(function () {
+  const white = mat(0xf7f7f7, 0.3), blue = mat(0x1747a6, 0.35), dark = mat(0x1d1d1d, 0.5);
+  box(boat, 2.3, 0.75, 4.6, white, 0, 0.35, -0.4);
+  const bow = box(boat, 2.3, 0.75, 1.6, white, 0, 0.42, 2.4, -0.25); bow.scale.x = 0.7;
+  box(boat, 2.35, 0.14, 6.2, blue, 0, 0.62, 0.2);
+  box(boat, 1.9, 0.5, 0.05, M.glass, 0, 1.0, 1.1, -0.5).castShadow = false;
+  box(boat, 1.9, 0.12, 3.2, dark, 0, 0.78, -0.9);
+  cyl(boat, 0.05, 0.05, 1, M.chrome, new V3(-1.0, 0.8, -0.4), new V3(-0.4, 2.2, -0.9));
+  cyl(boat, 0.05, 0.05, 1, M.chrome, new V3(1.0, 0.8, -0.4), new V3(0.4, 2.2, -0.9));
+  cyl(boat, 0.05, 0.05, 1, M.chrome, new V3(-0.4, 2.2, -0.9), new V3(0.4, 2.2, -0.9));
+  box(boat, 0.5, 0.6, 0.4, dark, 0, 0.55, -2.7);
+  const drv = new THREE.Group(); boat.add(drv); drv.position.set(-0.45, 0.85, 0.3);
+  const t = limbOn(drv, mat(0x2f6fd6, 0.6), 0.17); setLimb(t, new V3(0, 0, 0), new V3(0, 0.45, 0.05));
+  const hd = makeHead(drv); hd.position.set(0, 0.68, 0.08);
+})();
+const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3()]), new THREE.LineBasicMaterial({ color: 0xffd400 }));
+rope.frustumCulled = false; scene.add(rope); rope.visible = false;
+function placeBoat(z) { boat.position.set(centerX(z), 0.05, z); boat.rotation.y = Math.atan2(centerX(z + 1) - centerX(z - 1), 2); }
 
 // ---------------- game state ----------------
 const S = {
@@ -1260,6 +1414,7 @@ function placeAt(z) {
   breakTracks();
 }
 function respawnAfterCrash(z) {
+  if (LV.tow) { placeAt(Math.max(4, boatZ - ROPE)); return; }
   if (LV.type === 'bigair' && z < 600) { placeAt(8); toast('Back to the top — send it again!'); return; }
   placeAt(z + 3);
   const k = Math.floor(S.pos.z / CHUNK);
@@ -1276,7 +1431,7 @@ function startGame(i) {
   clearChunks();
   trkN = 0; trkI = 0; trkGeo.setDrawRange(0, 0);
   setVehicle(vehId);
-  placeAt(4);
+  placeAt(4); boatZ = 4 + ROPE; S.tubeT = 0;
   updateChunks(S.pos.z, true);
   score = 0; trickPts = 0; lives = 3; runTime = 0; combo = 0; comboT = 0; S.crash = 0; S.inv = 0; S.fuel = 1; S.firing = false;
   for (const k in keys) keys[k] = 0;
@@ -1317,7 +1472,7 @@ function finishLevel() {
   const final = Math.floor(score);
   const pass = final >= LV.target;
   const isBest = saveBest(final);
-  if (pass && levelIdx + 1 >= unlocked && levelIdx + 1 < LEVELS.length) { unlocked = levelIdx + 2; store.set('unlocked', unlocked); }
+  if (pass && levelIdx < 4 && levelIdx + 1 >= unlocked) { unlocked = levelIdx + 2; store.set('unlocked', unlocked); }
   sfxFinish();
   showCard(pass ? 'pass' : 'short', final, isBest);
   $('touch').classList.add('hidden');
@@ -1333,16 +1488,19 @@ function toMenu() {
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
   applyLevel(LEVELS[selLevel]); showCard('menu');
 }
+function rideMaps() { return V.maps || [0, 1, 2, 3, 4]; }
+function fixSelForRide() { const m = rideMaps(); if (!m.includes(selLevel) || !isUnlocked(selLevel)) selLevel = m.find(isUnlocked) ?? m[0]; }
 function selectLevel(i) {
-  if (!isUnlocked(i)) return;
+  if (i === undefined || !isUnlocked(i)) return;
   selLevel = i; store.set('sel', i); applyLevel(LEVELS[i]); menuRebuild = true; showCard('menu');
 }
 const CONTROLS = '<div class="keys"><b>&larr; &rarr;</b><span>Carve / spin in air</span><b>&uarr;</b><span>Tuck · throttle / front flip</span><b>&darr;</b><span>Brake / back flip</span><b>Space</b><span>Pop off lips</span><b>Shift</b><span>Grab in the air</span><b>R</b><span>Fire rockets (if on)</span><b>T</b><span>Restart level</span><b>P · N</b><span>Pause · Sound</span></div>';
 function levelList() {
-  return '<div class="levels">' + LEVELS.map((L, i) => {
+  return '<div class="levels">' + rideMaps().map((i, j) => {
+    const L = LEVELS[i];
     const lock = !isUnlocked(i), done = (bests[i] || 0) >= L.target;
     return '<button class="lv' + (i === selLevel ? ' sel' : '') + (done ? ' done' : '') + '" data-i="' + i + '"' + (lock ? ' disabled' : '') + '>' +
-      '<span class="n">' + (done ? '✓' : i + 1) + '</span><span class="t"><b>' + L.name + '</b><small>' + L.sub + ' · ' + L.len + ' m</small></span>' +
+      '<span class="n">' + (done ? '✓' : j + 1) + '</span><span class="t"><b>' + L.name + '</b><small>' + L.sub + ' · ' + L.len + ' m</small></span>' +
       '<span class="s">' + (lock ? '🔒 Locked' : 'Target ' + L.target.toLocaleString()) + '<br><small>Best ' + (bests[i] || 0).toLocaleString() + '</small></span></button>';
   }).join('') + '</div>';
 }
@@ -1355,7 +1513,7 @@ function showCard(kind, final, isBest) {
     '<label class="tog"><input type="checkbox" id="wk"' + (wackyOn ? ' checked' : '') + '><span class="sw"></span><span>🤪 Wacky mode</span><small>low gravity, mega pops</small></label></div>';
   let html = '';
   if (kind === 'menu') {
-    html = '<h1>Alpine Line</h1><p class="sub">Eight wild levels. Twelve ways down. Send it.</p>' + vehList() + levelList() + rocketToggle +
+    html = '<h1>Alpine Line</h1><p class="sub">Twelve rides. Every ride has its own world. Send it.</p>' + vehList() + levelList() + rocketToggle +
       '<button class="btn" id="go">Drop in</button>' + CONTROLS;
   } else if (kind === 'cheats') {
     const row = (id, label, sub) => '<label class="tog"><input type="checkbox" id="ch_' + id + '"' + (cheats[id] ? ' checked' : '') + '><span class="sw"></span><span>' + label + '</span><small>' + sub + '</small></label>';
@@ -1365,9 +1523,9 @@ function showCard(kind, final, isBest) {
   } else if (kind === 'paused') {
     html = '<h2>Paused</h2><p class="sub">Level ' + (levelIdx + 1) + ' · ' + LV.name + ' · ' + V.name + '</p><button class="btn" id="go">Resume</button><button class="btn alt" id="restart">↻ Restart level</button><button class="btn alt" id="menu">Levels</button>' + CONTROLS;
   } else if (kind === 'pass') {
-    const next = levelIdx + 1 < LEVELS.length;
+    const mi = rideMaps().indexOf(levelIdx), nextIdx = mi >= 0 ? rideMaps()[mi + 1] : undefined, next = nextIdx !== undefined;
     html = '<h2>Level complete!</h2><div class="big">' + final.toLocaleString() + '</div><p class="sub">Target ' + LV.target.toLocaleString() + ' ✓' + (isBest ? ' · New best!' : '') + '</p>' +
-      (next ? '<p class="sub">Unlocked: <b>' + LEVELS[levelIdx + 1].name + '</b></p><button class="btn" id="next">Next level</button>' : '<p class="sub"><b>You conquered every mountain!</b></p>') +
+      (next ? '<p class="sub">Up next: <b>' + LEVELS[nextIdx].name + '</b></p><button class="btn" id="next">Next level</button>' : '<p class="sub"><b>You conquered every ' + V.name.toLowerCase() + ' map!</b></p>') +
       '<button class="btn alt" id="restart">↻ Restart level</button><button class="btn alt" id="menu">Levels</button>';
   } else if (kind === 'short') {
     html = '<h2>Made it down</h2><div class="big">' + final.toLocaleString() + '</div><p class="sub">Needed ' + LV.target.toLocaleString() + ' to unlock the next level — throw bigger tricks!' + (isBest ? ' · New best!' : '') + '</p>' +
@@ -1380,14 +1538,14 @@ function showCard(kind, final, isBest) {
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   on('go', () => { if (kind === 'paused') togglePause(); else startGame(selLevel); });
   on('restart', () => startGame(levelIdx));
-  on('next', () => startGame(levelIdx + 1));
+  on('next', () => { const m = rideMaps(), j = m.indexOf(levelIdx); if (j >= 0 && m[j + 1] !== undefined) startGame(m[j + 1]); });
   on('menu', toMenu);
   on('cheatClose', closeCheats);
   for (const id of ['god', 'upright', 'fuel']) { const el = $('ch_' + id); if (el) el.onchange = () => { cheats[id] = el.checked; store.set('cheats', cheats); updateCheatBadge(); }; }
   const rk = $('rk'); if (rk) rk.onchange = () => { rocketsOn = rk.checked; store.set('rockets', rocketsOn); rocketPack.visible = rocketsOn; };
   const wk = $('wk'); if (wk) wk.onchange = () => { wackyOn = wk.checked; store.set('wacky', wackyOn); };
   c.querySelectorAll('.lv').forEach((b) => b.onclick = () => selectLevel(+b.dataset.i));
-  c.querySelectorAll('.vh').forEach((b) => b.onclick = () => { setVehicle(b.dataset.v); store.set('veh', vehId); showCard('menu'); });
+  c.querySelectorAll('.vh').forEach((b) => b.onclick = () => { setVehicle(b.dataset.v); store.set('veh', vehId); fixSelForRide(); store.set('sel', selLevel); applyLevel(LEVELS[selLevel]); menuRebuild = true; showCard('menu'); });
   $('ov').classList.remove('hidden');
 }
 let cheatFrom = null;
@@ -1423,10 +1581,10 @@ function onJump() {
 function beginAir() {
   S.spin = 0; S.flip = 0; S.spinV = 0; S.flipV = 0; S.grabT = 0; S.maxH = 0; S.rocketAir = false; S.trainGap = false;
   const fwd = Math.sin(S.yaw) * S.vel.x + Math.cos(S.yaw) * S.vel.z;
-  S.takeoffSwitch = fwd < -1 && LV.type !== 'pipe';
+  S.takeoffSwitch = fwd < -1 && !hasWalls();
   S.flipLock = !!(keys.up || keys.down); // keys held at takeoff (tuck/throttle) don't trigger flips
   // halfpipe: launch straight up so you drop back into the pipe
-  if (LV.type === 'pipe' && Math.abs(S.pos.x) > PF + PR * 0.55) S.vel.x = -Math.sign(S.pos.x) * 0.6;
+  const ws = wallSide(S.pos.x); if (ws) { S.vel.x = -ws * 0.6; if (LV.type === 'wave' && S.vel.y > 1) S.vel.y += 4.5; } // the lip throws surfers into an aerial
   breakTracks();
 }
 function crash(msg) {
@@ -1481,7 +1639,7 @@ function landTrick(n) {
   pts += S.airT * 90 + S.maxH * 30;
   let note = Math.round(S.maxH * 10) / 10 + ' m high · ' + S.airT.toFixed(1) + ' s air';
   if (gap) { pts += 1500; note = 'TRAIN GAP +1,500 · ' + note; }
-  if (sw && deg > 0 && LV.type !== 'pipe') note = 'Landed switch · ' + note;
+  if (sw && deg > 0 && !hasWalls()) note = 'Landed switch · ' + note;
   if (sketchy) { pts *= 0.8; note = 'Sketchy landing · ' + note; } else if (deg >= 360 || flips) { pts *= 1.2; note = 'Stomped! · ' + note; }
   if (comboT > 0) { combo++; pts *= 1 + combo * 0.25; note += ' · Combo x' + (1 + combo * 0.25).toFixed(2); } else combo = 0;
   comboT = 9;
@@ -1497,6 +1655,11 @@ let G = BASE_G;
 const _g = new V3(), _f = new V3(), _lat = new V3(), _t = new V3(), _nn = new V3(), _th = new V3(), _qq = new THREE.Quaternion();
 let shake = 0;
 // rockets push you forward along your direction of travel, with just a little lift
+function megaThrustDir(out) {
+  out.set(S.vel.x, 0, S.vel.z);
+  if (out.lengthSq() < 1) out.set(Math.sin(S.yaw), 0, Math.cos(S.yaw));
+  return out.normalize();
+}
 function rocketThrustDir(out) {
   out.set(S.vel.x, 0, S.vel.z);
   if (out.lengthSq() < 1) out.set(Math.sin(S.yaw), 0, Math.cos(S.yaw));
@@ -1583,13 +1746,13 @@ function step(dt) {
     S.normal.lerp(n, 1 - Math.exp(-12 * dt)).normalize();
     const speed = S.vel.length();
     const turnRate = V.turn * (1 - Math.min(0.55, speed / 50)) * (keys.down ? 1.25 : 1);
-    if (LV.type === 'pipe' && n.y < 0.93 && speed > 1.5) { const ny = pipeYaw(n); if (ny !== null) S.yaw += wrapPi(ny - S.yaw) * (1 - Math.exp(-5 * dt)); }
+    if (hasWalls() && n.y < 0.93 && speed > 1.5 && (LV.type !== 'wave' || S.vel.y < -1)) { const ny = pipeYaw(n); if (ny !== null) S.yaw += wrapPi(ny - S.yaw) * (1 - Math.exp(-5 * dt)); }
     S.yaw += S.steer * turnRate * dt;
     _g.set(0, -G, 0); _t.copy(n).multiplyScalar(_g.dot(n)); _g.sub(_t);
     S.vel.addScaledVector(_g, dt);
     _f.set(Math.sin(S.yaw), 0, Math.cos(S.yaw)); _f.addScaledVector(n, -_f.dot(n)).normalize();
     if (S.firing) S.vel.addScaledVector(_f, ROCKET_ACC * dt);
-    if (S.mega) S.vel.addScaledVector(_f, ROCKET_ACC * MEGA_MULT * dt);
+    if (S.mega) { _th.copy(_f); if (_th.y > 0) _th.y = 0; S.vel.addScaledVector(_th.normalize(), ROCKET_ACC * MEGA_MULT * dt); }
     if (S.throttle) S.vel.addScaledVector(_f, V.engine * dt);
     const along = S.vel.dot(_f);
     _lat.copy(S.vel).addScaledVector(_f, -along).addScaledVector(n, -S.vel.dot(n));
@@ -1619,7 +1782,7 @@ function step(dt) {
     const h = heightAt(S.pos.x, S.pos.z);
     const gap = S.pos.y - h;
     // leave the ground when the slope falls away faster than gravity can pull you down
-    if (gap > G * dt * dt * 0.9 + 0.0012) {
+    if (gap > G * dt * dt * (S.mega ? 6 : 0.9) + (S.mega ? 0.05 : 0.0012)) {
       S.ground = false; S.airT = 0; beginAir();
     } else {
       S.pos.y = h;
@@ -1643,7 +1806,7 @@ function step(dt) {
     S.airT += dt;
     S.vel.y -= G * dt;
     if (S.firing) S.vel.addScaledVector(rocketThrustDir(_th), ROCKET_ACC * dt);
-    if (S.mega) S.vel.addScaledVector(rocketThrustDir(_th), ROCKET_ACC * MEGA_MULT * dt);
+    if (S.mega) { S.vel.addScaledVector(megaThrustDir(_th), ROCKET_ACC * MEGA_MULT * dt); S.vel.y -= G * 2.5 * dt; }
     const sp = S.vel.length();
     S.vel.multiplyScalar(1 - 0.0012 * sp * dt);
     S.pos.addScaledVector(S.vel, dt);
@@ -1671,13 +1834,35 @@ function step(dt) {
       if (S.crash <= 0) {
         const vn = S.vel.dot(n); if (vn < 0) S.vel.addScaledVector(n, -vn); S.vel.multiplyScalar(0.97);
         // halfpipe: dropping back in fakie auto-reverts to forward
-        if (LV.type === 'pipe') { const ny = pipeYaw(n); if (ny !== null) { S.visYaw += wrapPi(S.yaw - ny); S.yaw = ny; } }
+        if (hasWalls()) { const ny = pipeYaw(n); if (ny !== null) { S.visYaw += wrapPi(S.yaw - ny); S.yaw = ny; } }
       }
       S.spin = 0; S.flip = 0; S.spinV = 0; S.flipV = 0; S.grabT = 0;
     }
   }
   if (S.crash <= 0 && LV.type === 'train' && checkTrains(prevZ)) return;
+  if (S.mega) { const sp = S.vel.length(); if (sp > 150) S.vel.multiplyScalar(150 / sp); }
   if (S.crash <= 0 && LV.pads) checkPads(dt);
+  if (LV.tow) {
+    boatZ += BOAT_SPEED * dt;
+    if (S.crash <= 0) {
+      const bx = centerX(boatZ - 2.8), bz = boatZ - 2.8;
+      const dx = bx - S.pos.x, dz = bz - S.pos.z, d = Math.hypot(dx, dz);
+      if (d > ROPE) { const a = Math.min(30, (d - ROPE) * 12 + 3); S.vel.x += dx / d * a * dt; S.vel.z += dz / d * a * dt; }
+      if (d > ROPE + 40) { toast('Rope snapped — back behind the boat'); placeAt(Math.max(4, boatZ - ROPE)); }
+    }
+  }
+  if (LV.type === 'wave' && S.crash <= 0 && S.ground) {
+    if (S.vel.z < 15) S.vel.z += (15 - S.vel.z) * 0.8 * dt;
+    if (S.pos.x > 0.3 && S.pos.x < PLIP && S.vel.x > 0) S.vel.x += 5 * dt; // the wave lifts you up its face
+  }
+  if (LV.type === 'wave' && S.crash <= 0) {
+    const inTube = S.ground && S.pos.x > 0.8 && S.pos.x < PR * 0.75 && S.vel.length() > 8;
+    if (inTube) { S.tubeT = (S.tubeT || 0) + dt; if (S.tubeT > 1 && S.tubeT - dt <= 1) toast('🌀 In the tube!'); }
+    else if (S.tubeT > 0) {
+      if (S.tubeT > 1.5) { const pts = Math.round(S.tubeT * 260); trickPts += pts; showTrick('🌀 Tube Ride', pts, S.tubeT.toFixed(1) + ' s in the barrel', false); sfxTrick(); }
+      S.tubeT = 0;
+    }
+  }
   if (S.inv <= 0 && S.crash <= 0) {
     const k = Math.floor(S.pos.z / CHUNK);
     for (const ci of [k, k + 1, k - 1]) {
@@ -1789,6 +1974,20 @@ function updateEnvironment(dt, t) {
   ambient.position.set(Math.round(camera.position.x / 60) * 60, camera.position.y - 10, Math.round(camera.position.z / 60) * 60);
   aGeo.attributes.position.needsUpdate = true;
   for (const [, c] of chunks) if (c.train) updateTrain(c.train);
+  if (LV.tow) {
+    placeBoat(state === 'menu' ? S.pos.z + ROPE : boatZ);
+    if (state !== 'paused' && Math.random() < 0.8) spray.emit(boat.position.x, 0.2, boat.position.z - 3.2, (Math.random() - 0.5) * 3, 1.5, -2, 1.5, 3);
+    const show = S.crash <= 0;
+    rope.visible = show;
+    if (show) {
+      const pa = rope.geometry.attributes.position;
+      skier.updateMatrixWorld(true);
+      const hx = V.kind === 'human' ? gloves[0].getWorldPosition(_np) : _np.copy(S.pos).setY(S.pos.y + 1);
+      pa.setXYZ(0, hx.x, hx.y, hx.z);
+      pa.setXYZ(1, centerX(boat.position.z - 2.8), 0.85, boat.position.z - 2.8);
+      pa.needsUpdate = true;
+    }
+  }
   if (LV.pads) for (const [k] of chunks) for (const p of padsIn(k)) if (p.squash > 0) { p.squash = Math.max(0, p.squash - dt); p.mesh.position.y = 0.5 - Math.sin(p.squash / 0.4 * Math.PI) * 0.35; }
 }
 let hudT = 0;
@@ -1855,6 +2054,7 @@ function frame(now) {
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 setVehicle(store.get('veh', 'ski'));
+fixSelForRide();
 applyLevel(LEVELS[selLevel]);
 SEED = 12345; updateChunks(6, true); placeAt(6);
 showCard('menu');
