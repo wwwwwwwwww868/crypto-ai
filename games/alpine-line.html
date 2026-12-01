@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Alpine Line</title>
+<title>Calculator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='4' width='48' height='56' rx='8' fill='%23333'/%3E%3Crect x='14' y='10' width='36' height='12' rx='2' fill='%23cfe3c8'/%3E%3Cg fill='%23ff9f0a'%3E%3Ccircle cx='20' cy='32' r='4'/%3E%3Ccircle cx='32' cy='32' r='4'/%3E%3Ccircle cx='44' cy='32' r='4'/%3E%3Ccircle cx='20' cy='46' r='4'/%3E%3Ccircle cx='32' cy='46' r='4'/%3E%3Ccircle cx='44' cy='46' r='4'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root{--ink:#0e1a2b;--accent:#1e6fe0;--hot:#ff6a2b}
 *{box-sizing:border-box}
@@ -72,9 +73,69 @@ canvas{display:block}
 body.touch .bl{bottom:100px}
 body.touch #toast{bottom:auto;top:110px}
 @media (max-width:600px){.speed{font-size:40px}.score{font-size:24px}.card{padding:18px 14px}.card h1{font-size:34px}.keys{grid-template-columns:auto 1fr}.lv .t small{display:none}}
+
+#calc{position:fixed;inset:0;z-index:100;background:#1c1c1e;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+#calc.hidden{display:none}
+.cbox{width:min(360px,100vw - 24px);padding:18px}
+.cdisp{color:#fff;text-align:right;font-weight:300;font-size:72px;line-height:1.1;padding:10px 8px 18px;min-height:100px;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cexpr{color:#8e8e93;text-align:right;font-size:20px;min-height:24px;padding:0 10px;white-space:nowrap;overflow:hidden}
+.cgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.ck{appearance:none;border:0;border-radius:999px;aspect-ratio:1;font-size:30px;font-weight:400;color:#fff;background:#333;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;font-family:inherit}
+.ck:active{filter:brightness(1.35)}
+.ck.f{background:#a5a5a5;color:#000}
+.ck.o{background:#ff9f0a}
+.ck.o.on{background:#fff;color:#ff9f0a}
+.ck.z{grid-column:span 2;aspect-ratio:auto;text-align:left;padding-left:30px}
 </style>
 </head>
 <body>
+<div id="calc">
+  <div class="cbox">
+    <div class="cexpr" id="cexpr"></div>
+    <div class="cdisp" id="cdisp">0</div>
+    <div class="cgrid">
+      <button class="ck f" data-c="C">AC</button><button class="ck f" data-c="neg">&plusmn;</button><button class="ck f" data-c="%">%</button><button class="ck o" data-c="/">&divide;</button>
+      <button class="ck" data-c="7">7</button><button class="ck" data-c="8">8</button><button class="ck" data-c="9">9</button><button class="ck o" data-c="*">&times;</button>
+      <button class="ck" data-c="4">4</button><button class="ck" data-c="5">5</button><button class="ck" data-c="6">6</button><button class="ck o" data-c="-">&minus;</button>
+      <button class="ck" data-c="1">1</button><button class="ck" data-c="2">2</button><button class="ck" data-c="3">3</button><button class="ck o" data-c="+">+</button>
+      <button class="ck z" data-c="0">0</button><button class="ck" data-c=".">.</button><button class="ck o" data-c="=">=</button>
+    </div>
+  </div>
+</div>
+<script>
+// A working calculator. Pressing "1" opens the game; the ` key hides it again.
+(function () {
+  window.__locked = true;
+  var cur = '0', prev = null, op = null, fresh = false;
+  var disp = document.getElementById('cdisp'), expr = document.getElementById('cexpr');
+  var sym = { '/': '\u00f7', '*': '\u00d7', '-': '\u2212', '+': '+' };
+  function fmt(v) { var n = parseFloat(v); if (!isFinite(n)) return 'Error'; if (Math.abs(n) >= 1e12 || (Math.abs(n) < 1e-7 && n !== 0)) return n.toExponential(5); return String(+n.toPrecision(12)); }
+  function show() { disp.textContent = cur.length > 9 ? fmt(cur) : cur; disp.style.fontSize = cur.length > 7 ? '52px' : '72px'; expr.textContent = op ? fmt(prev) + ' ' + sym[op] : '';
+    document.querySelectorAll('.ck.o').forEach(function (b) { b.classList.toggle('on', b.dataset.c === op && fresh); }); }
+  function calc(a, b, o) { a = parseFloat(a); b = parseFloat(b); return o === '+' ? a + b : o === '-' ? a - b : o === '*' ? a * b : o === '/' ? (b === 0 ? NaN : a / b) : b; }
+  function press(c) {
+    if (c === '1') { if (window.__unlock) window.__unlock(); return; }
+    if (/^[0-9]$/.test(c)) { if (fresh || cur === '0') cur = c; else if (cur.length < 12) cur += c; fresh = false; }
+    else if (c === '.') { if (fresh) { cur = '0.'; fresh = false; } else if (cur.indexOf('.') < 0) cur += '.'; }
+    else if (c === 'C') { cur = '0'; prev = null; op = null; fresh = false; }
+    else if (c === 'neg') { cur = cur.charAt(0) === '-' ? cur.slice(1) : (cur === '0' ? '0' : '-' + cur); }
+    else if (c === '%') { cur = fmt(parseFloat(cur) / 100); }
+    else if (sym[c]) { if (op && !fresh) { cur = fmt(calc(prev, cur, op)); } prev = cur; op = c; fresh = true; }
+    else if (c === '=') { if (op) { cur = fmt(calc(prev, cur, op)); prev = null; op = null; fresh = true; } }
+    show();
+  }
+  document.querySelectorAll('.ck').forEach(function (b) { b.addEventListener('click', function () { press(b.dataset.c); }); });
+  addEventListener('keydown', function (e) {
+    if (!window.__locked) return;
+    var k = e.key, map = { Enter: '=', '=': '=', Escape: 'C', Delete: 'C', c: 'C', C: 'C', x: '*', X: '*' };
+    if (k === 'Backspace') { cur = cur.length > 1 ? cur.slice(0, -1) : '0'; show(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    var c = map[k] || ((/^[0-9.]$/.test(k) || sym[k]) ? k : null);
+    if (c) { e.preventDefault(); e.stopImmediatePropagation(); press(c); }
+    else e.stopImmediatePropagation();
+  }, true);
+  show();
+})();
+</script>
 <div id="vig"></div>
 <div id="hud" class="hidden">
   <div class="tl"><div class="lvname" id="lvname"></div><div class="prog"><i id="prog"></i></div><div class="stat" id="dist">0 m</div></div>
@@ -1314,7 +1375,25 @@ let selLevel = clamp(+store.get('sel', 0) || 0, 0, LEVELS.length - 1); if (!isUn
 // ---------------- input ----------------
 const keys = { left: 0, right: 0, up: 0, down: 0, jump: 0, grab: 0, rocket: 0 };
 const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'jump', ShiftLeft: 'grab', ShiftRight: 'grab', KeyK: 'grab', KeyJ: 'grab', KeyR: 'rocket', KeyF: 'rocket' };
+// calculator disguise: "1" opens the game (straight into surfing); ` hides it again
+let unlockedOnce = false;
+window.__unlock = function () {
+  window.__locked = false;
+  $('calc').classList.add('hidden');
+  last = performance.now();
+  if (!unlockedOnce) { unlockedOnce = true; setVehicle('surf'); store.set('veh', 'surf'); startGame(8); }
+  else { if (A.ok && A.ac.state === 'suspended') A.ac.resume(); if (state === 'paused' && hidPaused) { hidPaused = false; togglePause(); } }
+};
+let hidPaused = false;
+function hideToCalc() {
+  if (state === 'play') { togglePause(); hidPaused = true; }
+  for (const k in keys) keys[k] = 0;
+  A.ok && A.ac.suspend && A.ac.suspend().catch(() => {});
+  window.__locked = true; $('calc').classList.remove('hidden');
+}
 addEventListener('keydown', (e) => {
+  if (window.__locked) return;
+  if (e.code === 'Backquote') { e.preventDefault(); hideToCalc(); return; }
   if (e.code === 'KeyO' && (state === 'menu' || state === 'play' || state === 'paused')) { e.preventDefault(); if (cheatFrom !== null) closeCheats(); else openCheats(); return; }
   if (cheatFrom !== null) return;
   const k = KEYMAP[e.code];
@@ -1443,7 +1522,7 @@ function startGame(i) {
   $('rocketBtn').classList.toggle('hidden', !rocketsOn);
   $('fuel').classList.toggle('hidden', !rocketsOn);
   rocketPack.visible = rocketsOn;
-  $('lvname').textContent = 'Level ' + (i + 1) + ' · ' + LV.name;
+  $('lvname').textContent = 'Level ' + ((rideMaps().indexOf(i) + 1) || (i + 1)) + ' · ' + LV.name;
   updateCheatBadge();
   updateLives();
   const tips = {
@@ -2014,6 +2093,7 @@ function updateHud(dt) {
 let last = performance.now(), menuT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (window.__locked) { last = now; return; }
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const t = now / 1000;
   if (state !== 'paused') worldT += dt;
